@@ -1,0 +1,35 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+!.env.test.example
+local.properties
+
+# Local development database (scripts/dev-db.ps1)
+.devdb/
+
+# Backend
+backend/node_modules/
+backend/dist/
+backend/uploads/
+backend/uploads-test/
+*.log
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+android/.kotlin/
+android/captures/
+*.iml
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

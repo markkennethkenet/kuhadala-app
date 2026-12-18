@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kuhadala</string>
+    <string name="notification_channel_orders">Order updates</string>
+    <string name="notification_channel_orders_desc">New orders, status changes and delivery assignments</string>
+</resources>

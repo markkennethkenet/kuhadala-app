@@ -1,0 +1,49 @@
+# Local development stack: PostgreSQL + Kuhadala API.
+#   cp .env.example .env        # then set JWT_ACCESS_SECRET
+#   docker compose up --build
+#   docker compose exec api node dist/src/cli/seed.js     # optional demo data
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kuhadala
+      POSTGRES_USER: kuhadala
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kuhadala_dev}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kuhadala -d kuhadala"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 4000
+      DATABASE_URL: postgres://kuhadala:${POSTGRES_PASSWORD:-kuhadala_dev}@db:5432/kuhadala
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET in .env}
+      ACCESS_TOKEN_TTL_SECONDS: ${ACCESS_TOKEN_TTL_SECONDS:-900}
+      REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-30}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      SERVICE_MUNICIPALITY: ${SERVICE_MUNICIPALITY:-Monkayo}
+      SERVICE_PROVINCE: ${SERVICE_PROVINCE:-Davao de Oro}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Manila}
+      UPLOAD_DIR: /app/uploads
+    ports:
+      - "4000:4000"
+    volumes:
+      - uploads:/app/uploads
+
+volumes:
+  pgdata:
+  uploads:

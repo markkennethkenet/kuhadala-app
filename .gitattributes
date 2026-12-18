@@ -1,0 +1,8 @@
+# Normalize text files in the repository; keep Unix scripts LF on every checkout.
+* text=auto
+android/gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+*.jpg binary
