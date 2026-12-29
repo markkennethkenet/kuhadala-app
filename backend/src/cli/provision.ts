@@ -1,6 +1,7 @@
 /**
- * Creates a store, rider or dispatcher account and prints a one-time temporary password.
+ * Creates a store, rider, dispatcher or admin account and prints a one-time temporary password.
  *
+ *   npm run provision -- --role admin --email you@example.com --name "Full Name"
  *   npm run provision -- --role dispatcher --email ops@example.com --name "Full Name" --phone 09171234567
  *   npm run provision -- --role rider --email r@example.com --name "Full Name" --phone 0917... --vehicle Motorcycle --plate 123-ABC
  *   npm run provision -- --role store --email s@example.com --name "Owner Name" --phone 0917... \
@@ -8,12 +9,11 @@
  *
  * Ask the person to change the password after their first login (Profile > Change password).
  */
-import crypto from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import { isUniqueViolation, pool, withTransaction } from '../db/pool.js';
-import { createStaffAccount } from '../modules/accounts/provisioning.js';
+import { createStaffAccount, temporaryPassword } from '../modules/accounts/provisioning.js';
 import { email, optionalPhone, text } from '../lib/validation.js';
 
 const { values } = parseArgs({
@@ -32,21 +32,16 @@ const { values } = parseArgs({
 
 const base = z.object({ email, name: text(120), phone: optionalPhone });
 
-function temporaryPassword(): string {
-  // 12 url-safe characters plus a digit, so it always satisfies the password policy.
-  return crypto.randomBytes(9).toString('base64url') + Math.floor(Math.random() * 10);
-}
-
 async function main() {
   const role = values.role?.toUpperCase();
-  if (role !== 'STORE' && role !== 'RIDER' && role !== 'DISPATCHER') {
-    throw new Error('--role must be one of: store, rider, dispatcher');
+  if (role !== 'STORE' && role !== 'RIDER' && role !== 'DISPATCHER' && role !== 'ADMIN') {
+    throw new Error('--role must be one of: admin, store, rider, dispatcher');
   }
   const b = base.parse({ email: values.email, name: values.name, phone: values.phone });
   const password = temporaryPassword();
 
   const result = await withTransaction(async (tx) => {
-    if (role === 'DISPATCHER') {
+    if (role === 'DISPATCHER' || role === 'ADMIN') {
       return createStaffAccount(tx, { role, email: b.email, fullName: b.name, phone: b.phone, password });
     }
     if (role === 'RIDER') {

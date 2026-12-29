@@ -17,6 +17,10 @@ import retrofit2.http.Query
 /** Kuhadala REST API, relative to {API_BASE_URL}api/v1/. See docs/API.md. */
 interface ApiService {
 
+    // App config
+    @GET("app-config")
+    suspend fun appConfig(): AppConfigDto
+
     // Auth
     @POST("auth/login")
     suspend fun login(@Body body: LoginRequest): AuthResponse
@@ -32,6 +36,24 @@ interface ApiService {
 
     @POST("auth/change-password")
     suspend fun changePassword(@Body body: ChangePasswordRequest): Response<Unit>
+
+    @POST("auth/forgot-password")
+    suspend fun forgotPassword(@Body body: ForgotPasswordRequest): Response<Unit>
+
+    @POST("auth/reset-password")
+    suspend fun resetPassword(@Body body: ResetPasswordRequest): Response<Unit>
+
+    @POST("auth/phone/request-otp")
+    suspend fun requestPhoneOtp(@Body body: PhoneOtpRequest): PhoneOtpRequestResponse
+
+    @POST("auth/phone/verify-otp")
+    suspend fun verifyPhoneOtp(@Body body: PhoneOtpVerifyRequest): AuthResponse
+
+    @POST("auth/social")
+    suspend fun socialLogin(@Body body: SocialLoginRequest): AuthResponse
+
+    @POST("auth/phone/link-verify")
+    suspend fun verifyAndLinkPhone(@Body body: LinkPhoneRequest): SessionDto
 
     // Catalog
     @GET("service-areas")
@@ -65,6 +87,21 @@ interface ApiService {
     @GET("customer/orders/{id}")
     suspend fun customerOrder(@Path("id") id: String): OrderDetailDto
 
+    @POST("customer/orders/{id}/cancel")
+    suspend fun cancelCustomerOrder(@Path("id") id: String, @Body body: CancelOrderRequest): OrderDetailDto
+
+    @POST("customer/orders/{id}/review")
+    suspend fun reviewOrder(@Path("id") id: String, @Body body: ReviewRequest): OrderDetailDto
+
+    @GET("customer/favorites")
+    suspend fun favoriteStores(): FavoriteStoresDto
+
+    @POST("customer/favorites/{storeId}")
+    suspend fun addFavoriteStore(@Path("storeId") storeId: String): Response<Unit>
+
+    @DELETE("customer/favorites/{storeId}")
+    suspend fun removeFavoriteStore(@Path("storeId") storeId: String): Response<Unit>
+
     // Store owner
     @GET("store/me")
     suspend fun storeProfile(): StoreProfileDto
@@ -75,8 +112,15 @@ interface ApiService {
     @PATCH("store/me")
     suspend fun setStoreOpen(@Body body: StoreOpenUpdate): StoreProfileDto
 
+    @Multipart
+    @POST("store/me/logo")
+    suspend fun uploadStoreLogo(@Part image: MultipartBody.Part): StoreProfileDto
+
     @GET("store/dashboard")
     suspend fun storeDashboard(): StoreDashboardDto
+
+    @GET("store/sales")
+    suspend fun storeSales(): StoreSalesDto
 
     @GET("store/categories")
     suspend fun storeCategories(): ItemsEnvelope<CategoryDto>
@@ -144,6 +188,9 @@ interface ApiService {
     @POST("dispatch/orders/{id}/assign")
     suspend fun assignRider(@Path("id") id: String, @Body body: AssignRiderRequest): OrderDetailDto
 
+    @POST("dispatch/orders/{id}/cancel")
+    suspend fun cancelDispatchOrder(@Path("id") id: String, @Body body: CancelOrderRequest): OrderDetailDto
+
     @GET("dispatch/riders")
     suspend fun dispatchRiders(): ItemsEnvelope<DispatchRiderDto>
 
@@ -160,11 +207,20 @@ interface ApiService {
     @GET("rider/deliveries")
     suspend fun riderDeliveries(@Query("scope") scope: String, @Query("limit") limit: Int = 50): ItemsEnvelope<OrderSummaryDto>
 
+    @GET("rider/open-jobs")
+    suspend fun riderOpenJobs(): ItemsEnvelope<OrderSummaryDto>
+
+    @POST("rider/deliveries/{id}/claim")
+    suspend fun claimDelivery(@Path("id") id: String): OrderDetailDto
+
     @GET("rider/deliveries/{id}")
     suspend fun riderDelivery(@Path("id") id: String): OrderDetailDto
 
     @POST("rider/deliveries/{id}/acknowledge")
     suspend fun acknowledgeDelivery(@Path("id") id: String): OrderDetailDto
+
+    @POST("rider/deliveries/{id}/release")
+    suspend fun releaseDelivery(@Path("id") id: String, @Body body: ReleaseDeliveryRequest): Response<Unit>
 
     @POST("rider/deliveries/{id}/pickup")
     suspend fun pickUpDelivery(@Path("id") id: String): OrderDetailDto
@@ -172,8 +228,59 @@ interface ApiService {
     @POST("rider/deliveries/{id}/deliver")
     suspend fun completeDelivery(@Path("id") id: String, @Body body: DeliverRequest): OrderDetailDto
 
+    @POST("rider/deliveries/{id}/fail")
+    suspend fun failDelivery(@Path("id") id: String, @Body body: FailDeliveryRequest): OrderDetailDto
+
     @POST("rider/deliveries/{id}/collect-payment")
     suspend fun collectPayment(@Path("id") id: String, @Body body: CollectPaymentRequest): OrderDetailDto
+
+    @Multipart
+    @POST("rider/deliveries/{id}/proof-photo")
+    suspend fun uploadDeliveryProof(@Path("id") id: String, @Part image: MultipartBody.Part): OrderDetailDto
+
+    @GET("rider/earnings")
+    suspend fun riderEarnings(): RiderEarningsDto
+
+    // Pabili (Buy-for-Me)
+    @POST("pabili")
+    suspend fun createPabili(@Body body: CreatePabiliRequest): PabiliOrderDto
+
+    @Multipart
+    @POST("pabili/{id}/attachment")
+    suspend fun uploadPabiliAttachment(@Path("id") id: String, @Part image: MultipartBody.Part): PabiliOrderDto
+
+    @GET("pabili/mine")
+    suspend fun myPabili(): ItemsEnvelope<PabiliOrderDto>
+
+    @POST("pabili/{id}/cancel")
+    suspend fun cancelPabili(@Path("id") id: String, @Body body: CancelOrderRequest): PabiliOrderDto
+
+    @GET("pabili/assigned")
+    suspend fun riderPabili(@Query("scope") scope: String = "active"): ItemsEnvelope<PabiliOrderDto>
+
+    @GET("pabili/open")
+    suspend fun openPabili(): ItemsEnvelope<PabiliOrderDto>
+
+    @POST("pabili/{id}/claim")
+    suspend fun claimPabili(@Path("id") id: String): PabiliOrderDto
+
+    @POST("pabili/{id}/release")
+    suspend fun releasePabili(@Path("id") id: String, @Body body: ReleaseDeliveryRequest): Response<Unit>
+
+    @POST("pabili/{id}/start-buying")
+    suspend fun startBuyingPabili(@Path("id") id: String): PabiliOrderDto
+
+    @POST("pabili/{id}/bought")
+    suspend fun boughtPabili(@Path("id") id: String, @Body body: PabiliBoughtRequest): PabiliOrderDto
+
+    @POST("pabili/{id}/deliver")
+    suspend fun deliverPabili(@Path("id") id: String): PabiliOrderDto
+
+    @GET("pabili")
+    suspend fun dispatchPabili(@Query("scope") scope: String = "active"): ItemsEnvelope<PabiliOrderDto>
+
+    @POST("pabili/{id}/assign")
+    suspend fun assignPabili(@Path("id") id: String, @Body body: AssignRiderRequest): PabiliOrderDto
 
     // Notifications
     @GET("notifications")

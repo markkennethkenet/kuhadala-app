@@ -47,24 +47,30 @@ enum class OrderViewer { CUSTOMER, STORE, RIDER, DISPATCHER }
 @Composable
 fun OrderSummaryCard(order: OrderSummaryDto, viewer: OrderViewer, onClick: () -> Unit, modifier: Modifier = Modifier) {
     ListCard(onClick = onClick, modifier = modifier) {
+        val items = "${order.itemCount} item${if (order.itemCount == 1) "" else "s"}"
+        val subtitle = when (viewer) {
+            OrderViewer.CUSTOMER -> "$items, ${order.orderNumber}"
+            OrderViewer.STORE -> "${order.customerName}, $items"
+            OrderViewer.RIDER -> "${order.storeName} to ${order.customerName}, ${order.barangay}"
+            OrderViewer.DISPATCHER -> "${order.storeName} to ${order.barangay}"
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (viewer == OrderViewer.CUSTOMER) order.storeName else order.orderNumber,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (viewer == OrderViewer.CUSTOMER) {
+                ProductImage(null, contentDescription = null, name = order.storeName, size = 48.dp, shape = MaterialTheme.shapes.small)
+                Spacer(Modifier.width(Spacing.md))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (viewer == OrderViewer.CUSTOMER) order.storeName else order.orderNumber,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(Spacing.sm))
             Money(order.totalCentavos, style = MaterialTheme.typography.titleMedium)
         }
-        Spacer(Modifier.height(2.dp))
-        val subtitle = when (viewer) {
-            OrderViewer.CUSTOMER -> "${order.orderNumber} · ${order.itemCount} item${if (order.itemCount == 1) "" else "s"}"
-            OrderViewer.STORE -> "${order.customerName} · ${order.itemCount} item${if (order.itemCount == 1) "" else "s"}"
-            OrderViewer.RIDER -> "${order.storeName} → ${order.customerName}, ${order.barangay}"
-            OrderViewer.DISPATCHER -> "${order.storeName} → ${order.barangay}"
-        }
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(Spacing.md))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             StatusChip(order.status, customerFacing = viewer == OrderViewer.CUSTOMER)
@@ -79,61 +85,97 @@ fun OrderSummaryCard(order: OrderSummaryDto, viewer: OrderViewer, onClick: () ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Filled.DirectionsBike, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(6.dp))
-                val ack = if (order.assignmentStatus == "ASSIGNED") " · not yet acknowledged" else ""
+                val ack = if (order.assignmentStatus == "ASSIGNED") ", not yet acknowledged" else ""
                 Text("${order.riderName}$ack", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
 
-/** Horizontal progress through the main lifecycle. */
+/** Segmented progress through the main lifecycle, with what comes next. */
 @Composable
 fun OrderProgress(status: String, modifier: Modifier = Modifier) {
     val current = OrderStatus.from(status) ?: return
     if (current == OrderStatus.DECLINED_BY_STORE) return
     val steps = OrderStatus.progressSteps
     val index = steps.indexOf(current)
-    Column(modifier.semantics { contentDescription = "Step ${index + 1} of ${steps.size}: ${current.label}" }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier.semantics(mergeDescendants = true) { contentDescription = "Step ${index + 1} of ${steps.size}: ${current.label}" }) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             steps.forEachIndexed { i, _ ->
-                val done = i <= index
                 Box(
-                    Modifier.size(if (i == index) 14.dp else 10.dp).background(
-                        if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    Modifier.weight(1f).height(6.dp).background(
+                        when {
+                            i < index -> MaterialTheme.colorScheme.primary
+                            i == index -> if (current == OrderStatus.DELIVERED) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
+                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
                         CircleShape,
                     ),
                 )
-                if (i < steps.lastIndex) {
-                    Box(
-                        Modifier.weight(1f).height(3.dp).background(
-                            if (i < index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                        ),
-                    )
-                }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "Step ${index + 1} of ${steps.size}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Spacer(Modifier.height(Spacing.sm))
+        Row {
+            Text(
+                "Step ${index + 1} of ${steps.size}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            steps.getOrNull(index + 1)?.let {
+                Text("Next: ${it.label.lowercase()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
+/** What the current status means for the customer, in one sentence. */
+private fun customerExplainer(order: OrderDetailDto): String? {
+    val rider = order.rider?.fullName ?: "Your rider"
+    return when (OrderStatus.from(order.status)) {
+        OrderStatus.PENDING_STORE_CONFIRMATION -> "${order.store.name} has your order and will confirm it shortly."
+        OrderStatus.PREPARING -> "${order.store.name} is preparing your order."
+        OrderStatus.READY_FOR_PICKUP -> "Your order is packed. A rider is being assigned."
+        OrderStatus.RIDER_ASSIGNED -> "$rider will pick up your order from ${order.store.name}."
+        OrderStatus.ON_THE_WAY -> "$rider is bringing your order. Have ${formatPeso(order.totalCentavos)} in cash ready."
+        OrderStatus.DELIVERED -> "Your order was delivered."
+        else -> null
+    }
+}
+
+/** Status card at the top of every order screen. */
 @Composable
 fun OrderHeader(order: OrderDetailDto, viewer: OrderViewer) {
+    val status = OrderStatus.from(order.status)
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(order.orderNumber, style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "Placed ${formatTimestamp(order.createdAt)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Text(order.orderNumber, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+            Text(
+                "Placed ${formatTimestamp(order.createdAt)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(Spacing.md))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (status != null) {
+                Box(
+                    Modifier.size(44.dp).background(status.colors.container, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(status.icon, contentDescription = null, tint = status.colors.content, modifier = Modifier.size(24.dp)) }
+                Spacer(Modifier.width(Spacing.md))
             }
-            StatusChip(order.status, customerFacing = viewer == OrderViewer.CUSTOMER)
+            Text(
+                status?.let { if (viewer == OrderViewer.CUSTOMER) it.customerLabel else it.label } ?: order.status,
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (viewer == OrderViewer.CUSTOMER) {
+            customerExplainer(order)?.let {
+                Spacer(Modifier.height(Spacing.sm))
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         if (order.status != "DECLINED_BY_STORE") {
             Spacer(Modifier.height(Spacing.lg))
@@ -156,7 +198,10 @@ fun OrderItemsCard(order: OrderDetailDto) {
     SectionCard(title = "Items") {
         order.items.forEach { item ->
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                Text("${item.quantity}×", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.width(36.dp))
+                Box(
+                    Modifier.padding(end = Spacing.md).size(28.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.extraSmall),
+                    contentAlignment = Alignment.Center,
+                ) { Text("${item.quantity}×", style = MaterialTheme.typography.labelMedium) }
                 Column(Modifier.weight(1f)) {
                     Text(item.productName, style = MaterialTheme.typography.bodyLarge)
                     Text(formatPeso(item.unitPriceCentavos) + " each", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -196,7 +241,7 @@ fun DeliveryInfoCard(order: OrderDetailDto, showCustomerContact: Boolean) {
         d.landmark?.let { InfoRow(Icons.Filled.Place, "Landmark", it) }
         d.instructions?.let { InfoRow(Icons.AutoMirrored.Filled.Notes, "Instructions", it) }
         if (showCustomerContact) {
-            InfoRow(Icons.Filled.Person, "Contact", "${d.contactName} · ${d.contactPhone}") {
+            InfoRow(Icons.Filled.Person, "Contact", "${d.contactName}, ${d.contactPhone}") {
                 CallButton(d.contactPhone, d.contactName)
             }
         }
@@ -216,12 +261,12 @@ fun StoreInfoCard(order: OrderDetailDto, title: String = "Store") {
 fun RiderInfoCard(order: OrderDetailDto) {
     val rider = order.rider ?: return
     SectionCard(title = "Rider") {
-        val vehicle = listOfNotNull(rider.vehicleType, rider.plateNumber).joinToString(" · ")
+        val vehicle = listOfNotNull(rider.vehicleType, rider.plateNumber).joinToString(", ")
         InfoRow(Icons.AutoMirrored.Filled.DirectionsBike, rider.fullName ?: "Rider", vehicle.ifBlank { "Rider" }) {
             CallButton(rider.phone, rider.fullName ?: "rider")
         }
         val ack = when {
-            rider.assignmentStatus == "ASSIGNED" -> "Assigned ${formatTimestamp(rider.assignedAt)} · not yet acknowledged"
+            rider.assignmentStatus == "ASSIGNED" -> "Assigned ${formatTimestamp(rider.assignedAt)}, not yet acknowledged"
             rider.acknowledgedAt != null -> "Acknowledged ${formatTimestamp(rider.acknowledgedAt)}"
             else -> "Assigned ${formatTimestamp(rider.assignedAt)}"
         }
@@ -229,28 +274,57 @@ fun RiderInfoCard(order: OrderDetailDto) {
     }
 }
 
-/** Status history with who made each change and when. */
+/** Vertical orange stepper timeline matching modern tracking cards. */
 @Composable
 fun StatusTimeline(order: OrderDetailDto) {
     if (order.statusHistory.isEmpty()) return
-    SectionCard(title = "Order history") {
-        order.statusHistory.reversed().forEachIndexed { i, h ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                Box(
-                    Modifier.padding(top = 3.dp).size(18.dp).background(
-                        if (i == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                        CircleShape,
-                    ),
-                    contentAlignment = Alignment.Center,
+    val steps = order.statusHistory
+    SectionCard(title = "Order progress") {
+        steps.forEachIndexed { i, h ->
+            val isLast = i == steps.lastIndex
+            val isLatest = isLast
+            Row(Modifier.fillMaxWidth()) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(30.dp),
                 ) {
-                    if (i == 0) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(12.dp))
+                    Box(
+                        Modifier
+                            .size(26.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                    if (!isLast) {
+                        Box(
+                            Modifier
+                                .width(2.dp)
+                                .height(34.dp)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        )
+                    }
                 }
                 Spacer(Modifier.width(Spacing.md))
-                Column(Modifier.weight(1f)) {
-                    Text(OrderStatus.from(h.toStatus)?.label ?: h.toStatusLabel, style = MaterialTheme.typography.bodyLarge)
-                    val who = "${h.changedByName} (${h.changedByRole.lowercase().replaceFirstChar { it.uppercase() }})"
-                    Text("$who · ${formatFullTimestamp(h.createdAt)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    h.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Column(Modifier.weight(1f).padding(bottom = if (isLast) 0.dp else 14.dp)) {
+                    Text(
+                        OrderStatus.from(h.toStatus)?.customerLabel ?: h.toStatusLabel,
+                        style = if (isLatest) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        formatFullTimestamp(h.createdAt),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    h.note?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }

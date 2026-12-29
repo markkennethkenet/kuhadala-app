@@ -10,7 +10,14 @@ export type NotificationType =
   | 'DELIVERY_UNASSIGNED'
   | 'ORDER_ON_THE_WAY'
   | 'ORDER_DELIVERED'
-  | 'PAYMENT_COLLECTED';
+  | 'PAYMENT_COLLECTED'
+  | 'ORDER_CANCELLED'
+  | 'DELIVERY_FAILED'
+  | 'CASH_REMITTANCE'
+  | 'PARTNER_APPLICATION'
+  | 'PABILI_REQUEST'
+  | 'PABILI_ASSIGNED'
+  | 'PABILI_UPDATE';
 
 export interface NotificationInput {
   type: NotificationType;
@@ -37,6 +44,27 @@ export async function notifyActiveDispatchers(db: Db, n: NotificationInput): Pro
     rows.map((r) => r.id),
     n,
   );
+}
+
+export async function notifyActiveAdmins(db: Db, n: NotificationInput): Promise<void> {
+  const { rows } = await db.query<{ id: string }>(`SELECT id FROM users WHERE role = 'ADMIN' AND is_active`);
+  await notifyUsers(
+    db,
+    rows.map((r) => r.id),
+    n,
+  );
+}
+
+/** Notifies every active rider who is currently AVAILABLE so they can self-claim open deliveries. */
+export async function notifyAvailableRiders(db: Db, n: NotificationInput, excludeUserId?: string): Promise<void> {
+  const { rows } = await db.query<{ id: string }>(
+    `SELECT u.id
+       FROM users u
+       JOIN rider_profiles rp ON rp.user_id = u.id
+      WHERE u.role = 'RIDER' AND u.is_active AND rp.availability = 'AVAILABLE'`,
+  );
+  const targets = excludeUserId ? rows.map((r) => r.id).filter((id) => id !== excludeUserId) : rows.map((r) => r.id);
+  await notifyUsers(db, targets, n);
 }
 
 interface NotificationRow {

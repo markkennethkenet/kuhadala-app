@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Become a Partner — Kuhadala</title>
+  <link rel="icon" type="image/png" href="/assets/kuhadala-icon.png" />
+  <link rel="stylesheet" href="/assets/styles.css?v=4" />
+</head>
+<body>
+  <div class="partner-page">
+    <header class="partner-nav">
+      <a class="partner-logo" href="/">
+        <img src="/assets/kuhadala-icon.png" alt="Kuhadala" class="brand-logo-img" />
+        <span>Kuhadala</span>
+      </a>
+      <span class="partner-badge">Poblacion, Monkayo · Pilot</span>
+    </header>
+
+    <div class="partner-grid">
+      <section class="partner-copy">
+        <span class="partner-badge">0% commission launch promo</span>
+        <h1>Grow your local store with Kuhadala</h1>
+        <p class="lead">
+          Reach homes and offices across Barangay Poblacion with local riders, Cash on Delivery, and GCash — with zero setup fees.
+        </p>
+
+        <div class="benefit-list">
+          <div class="benefit-item">
+            <div class="benefit-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+            </div>
+            <div>
+              <h3>Cash on pickup</h3>
+              <p>Our riders pay your store in cash at pickup on COD orders — no waiting days for payouts.</p>
+            </div>
+          </div>
+          <div class="benefit-item">
+            <div class="benefit-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h6"/></svg>
+            </div>
+            <div>
+              <h3>Simple menu control</h3>
+              <p>Update prices, switch items sold out, or open and close your store anytime from your phone.</p>
+            </div>
+          </div>
+          <div class="benefit-item">
+            <div class="benefit-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>
+            </div>
+            <div>
+              <h3>Zero-risk start</h3>
+              <p>No sign-up fee, no lock-in contract, and we can help encode your menu and photos.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="steps-strip">
+          <div class="step-mini">
+            <span>Step 1</span>
+            <p>Send your store details using the form.</p>
+          </div>
+          <div class="step-mini">
+            <span>Step 2</span>
+            <p>We review and send your login credentials.</p>
+          </div>
+          <div class="step-mini">
+            <span>Step 3</span>
+            <p>Add your menu and start accepting orders.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="partner-card">
+        <div id="alert" class="alert hidden"></div>
+
+        <div id="form-card">
+          <h2>Store partner application</h2>
+          <p class="muted" style="margin:0;">Takes less than 2 minutes. We'll contact you shortly after review.</p>
+
+          <form id="partner-form" novalidate>
+            <div class="form-section-title">Store details</div>
+            <div class="field">
+              <label for="storeName">Store name *</label>
+              <input id="storeName" name="storeName" required maxlength="120" placeholder="e.g. Lola Nena's Carinderia" />
+              <div class="field-err" data-err="storeName"></div>
+            </div>
+            <div class="field">
+              <label for="description">What do you sell? <span class="muted">(optional)</span></label>
+              <input id="description" name="description" maxlength="1000" placeholder="e.g. Home-cooked ulam, breads, drinks, grilled food" />
+            </div>
+
+            <div class="form-section-title">Owner &amp; contact</div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="ownerName">Owner full name *</label>
+                <input id="ownerName" name="ownerName" required maxlength="120" placeholder="e.g. Nena Villanueva" />
+                <div class="field-err" data-err="ownerName"></div>
+              </div>
+              <div class="field">
+                <label for="phone">Mobile number *</label>
+                <input id="phone" name="phone" required placeholder="09171234567" />
+                <div class="field-err" data-err="phone"></div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="email">Email address *</label>
+              <input id="email" name="email" type="email" required placeholder="owner@example.com" />
+              <div class="field-err" data-err="email"></div>
+            </div>
+
+            <div class="form-section-title">Location</div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="serviceAreaId">Barangay</label>
+                <select id="serviceAreaId" name="serviceAreaId">
+                  <option value="">Loading barangays…</option>
+                </select>
+                <div class="field-err" data-err="serviceAreaId"></div>
+              </div>
+              <div class="field">
+                <label for="addressLine">Street / purok *</label>
+                <input id="addressLine" name="addressLine" required maxlength="255" placeholder="Purok 2, near public market" />
+                <div class="field-err" data-err="addressLine"></div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="message">Operating hours or notes <span class="muted">(optional)</span></label>
+              <textarea id="message" name="message" rows="2" maxlength="1000" placeholder="e.g. Open Mon–Sat 7 AM to 7 PM, best time to call..."></textarea>
+            </div>
+
+            <button type="submit" id="submit-btn" class="partner-submit">Submit partner application</button>
+          </form>
+        </div>
+
+        <div id="done-card" class="hidden">
+          <div class="done-check" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>
+          </div>
+          <h2>Application received</h2>
+          <p id="done-text" style="margin:8px 0 6px;"></p>
+          <p class="muted" style="margin:0 0 18px;">
+            Our Monkayo team will review your details and email or text you your Kuhadala Store login once approved.
+          </p>
+          <button type="button" id="another-btn" class="btn-secondary">Submit another store</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <script src="/assets/partner.js?v=2"></script>
+</body>
+</html>

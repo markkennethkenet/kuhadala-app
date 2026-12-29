@@ -4,6 +4,7 @@
 !.env.example
 !.env.test.example
 local.properties
+keystore.properties
 
 # Local development database (scripts/dev-db.ps1)
 .devdb/

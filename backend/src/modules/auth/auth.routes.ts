@@ -66,3 +66,68 @@ authRouter.post('/change-password', authenticate, credentialLimiter, async (req,
   await auth.changePassword(getAuth(req).userId, input.currentPassword, input.newPassword);
   res.status(204).end();
 });
+
+const forgotSchema = z.object({ email });
+const resetSchema = z.object({
+  email,
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+  newPassword: password,
+});
+
+authRouter.post('/forgot-password', credentialLimiter, async (req, res) => {
+  const input = parse(forgotSchema, req.body);
+  await auth.requestPasswordReset(pool, input.email);
+  res.json({ ok: true, message: 'If an account matches that email, a 6-digit reset code has been sent.' });
+});
+
+authRouter.post('/reset-password', credentialLimiter, async (req, res) => {
+  const input = parse(resetSchema, req.body);
+  await auth.resetPasswordWithCode(input.email, input.code, input.newPassword);
+  res.status(204).end();
+});
+
+const requestOtpSchema = z.object({
+  phone,
+  channel: z.enum(['SMS', 'WHATSAPP']).default('SMS'),
+});
+
+const verifyOtpSchema = z.object({
+  phone,
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+  fullName: z.string().trim().max(120).optional(),
+});
+
+authRouter.post('/phone/request-otp', credentialLimiter, async (req, res) => {
+  const input = parse(requestOtpSchema, req.body);
+  res.json(await auth.requestPhoneOtp(pool, input.phone, input.channel));
+});
+
+authRouter.post('/phone/verify-otp', credentialLimiter, async (req, res) => {
+  const input = parse(verifyOtpSchema, req.body);
+  res.json(await auth.verifyPhoneOtp(input.phone, input.code, input.fullName));
+});
+
+const socialSchema = z.object({
+  provider: z.enum(['GOOGLE', 'FACEBOOK']),
+  idToken: z.string().min(10).max(4096).optional(),
+  accessToken: z.string().min(10).max(4096).optional(),
+  email: email.optional(),
+  fullName: z.string().trim().max(120).optional(),
+});
+
+authRouter.post('/social', credentialLimiter, async (req, res) => {
+  const input = parse(socialSchema, req.body);
+  res.json(await auth.socialLogin(input));
+});
+
+const linkPhoneSchema = z.object({
+  phone,
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+});
+
+authRouter.post('/phone/link-verify', authenticate, credentialLimiter, async (req, res) => {
+  const input = parse(linkPhoneSchema, req.body);
+  const userId = getAuth(req).userId;
+  await auth.verifyAndLinkPhone(userId, input.phone, input.code);
+  res.json(await auth.getSession(pool, userId));
+});

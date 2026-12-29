@@ -9,14 +9,21 @@ import ph.kuhadala.app.data.remote.ApiException
 import ph.kuhadala.app.data.remote.ApiService
 import ph.kuhadala.app.data.remote.AppJson
 import ph.kuhadala.app.data.remote.ChangePasswordRequest
+import ph.kuhadala.app.data.remote.ForgotPasswordRequest
+import ph.kuhadala.app.data.remote.LinkPhoneRequest
 import ph.kuhadala.app.data.remote.LoginRequest
+import ph.kuhadala.app.data.remote.PhoneOtpRequest
+import ph.kuhadala.app.data.remote.PhoneOtpRequestResponse
+import ph.kuhadala.app.data.remote.PhoneOtpVerifyRequest
+import ph.kuhadala.app.data.remote.SocialLoginRequest
 import ph.kuhadala.app.data.remote.RefreshRequest
 import ph.kuhadala.app.data.remote.RegisterRequest
+import ph.kuhadala.app.data.remote.ResetPasswordRequest
 import ph.kuhadala.app.data.remote.SessionDto
 import ph.kuhadala.app.data.remote.apiCall
 import ph.kuhadala.app.data.remote.apiCallUnit
 
-enum class Role { CUSTOMER, STORE, RIDER, DISPATCHER }
+enum class Role { CUSTOMER, STORE, RIDER, DISPATCHER, ADMIN }
 
 sealed interface SessionState {
     data object Loading : SessionState
@@ -73,6 +80,48 @@ class AuthRepository(
 
     suspend fun changePassword(current: String, new: String): Result<Unit> =
         apiCallUnit { api.changePassword(ChangePasswordRequest(current, new)) }
+
+    suspend fun forgotPassword(email: String): Result<Unit> =
+        apiCallUnit { api.forgotPassword(ForgotPasswordRequest(email.trim())) }
+
+    suspend fun resetPassword(email: String, code: String, newPassword: String): Result<Unit> =
+        apiCallUnit { api.resetPassword(ResetPasswordRequest(email.trim(), code.trim(), newPassword)) }
+
+    suspend fun requestPhoneOtp(phone: String, channel: String): Result<PhoneOtpRequestResponse> =
+        apiCall { api.requestPhoneOtp(PhoneOtpRequest(phone.trim(), channel)) }
+
+    suspend fun verifyPhoneOtp(phone: String, code: String, fullName: String?): Result<Unit> = apiCall {
+        val auth = api.verifyPhoneOtp(PhoneOtpVerifyRequest(phone.trim(), code.trim(), fullName?.trim()?.ifBlank { null }))
+        tokens.saveTokens(auth.tokens.accessToken, auth.tokens.refreshToken)
+        setSession(api.me())
+    }
+
+    suspend fun socialLogin(
+        provider: String,
+        email: String? = null,
+        fullName: String? = null,
+        idToken: String? = null,
+        accessToken: String? = null,
+    ): Result<Unit> = apiCall {
+        val auth = api.socialLogin(
+            SocialLoginRequest(
+                provider = provider,
+                idToken = idToken,
+                accessToken = accessToken,
+                email = email?.trim(),
+                fullName = fullName?.trim(),
+            ),
+        )
+        tokens.saveTokens(auth.tokens.accessToken, auth.tokens.refreshToken)
+        setSession(api.me())
+    }
+
+    suspend fun verifyAndLinkPhone(phone: String, code: String): Result<Unit> = apiCall {
+        val updated = api.verifyAndLinkPhone(LinkPhoneRequest(phone.trim(), code.trim()))
+        setSession(updated)
+    }
+
+    suspend fun appConfig() = apiCall { api.appConfig() }
 
     suspend fun logout() {
         tokens.refreshToken?.let { refresh -> apiCallUnit { api.logout(RefreshRequest(refresh)) } }

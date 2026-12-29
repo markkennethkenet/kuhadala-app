@@ -2,30 +2,51 @@ package ph.kuhadala.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Brand: banana-leaf green (fresh, local food) with a mango accent, on warm cream.
-val LeafGreen = Color(0xFF146C43)
-val LeafGreenDark = Color(0xFF0D4F30)
-val LeafGreenLight = Color(0xFFC9EFD8)
-val Mango = Color(0xFFF5A623)
-val MangoLight = Color(0xFFFFE8BF)
-val MangoDark = Color(0xFF6B4300)
-val Cream = Color(0xFFFBF8F3)
-val Sand = Color(0xFFF1ECE4)
-val Ink = Color(0xFF1D1B18)
-val InkMuted = Color(0xFF5F5A52)
-val Outline = Color(0xFFD9D2C7)
-val ErrorRed = Color(0xFFBA1A1A)
+// Kuhadala brand palette — Flame Orange (#F24D16 / #FD5117), Deep Navy ink (#141D2B),
+// and Warm Gold (#FFAA00) inspired by the Kuhadala "Pick up & bring along" identity.
+// Clean white cards on a soft neutral canvas keep food photos and prices in focus.
+
+/** Primary brand orange: headers, main buttons, selected states. */
+val Dahon = Color(0xFFF2651A)
+val DahonDeep = Color(0xFFD44E0A)
+val DahonTint = Color(0xFFFFF1E6)
+val DahonOnTint = Color(0xFF8C2D04)
+
+/** Fresh forest green for delivered celebration & promo highlights. */
+val ForestGreen = Color(0xFF247A37)
+val DeliveredGreen = Color(0xFF2EA44F)
+
+/** Warm gold accent: live-order strip, promo badges. Text on it is always [Ink]. */
+val Mangga = Color(0xFFFFAA00)
+val ManggaTint = Color(0xFFFFF5DB)
+val ManggaDeep = Color(0xFF7A4B00)
+
+/** Semantic success green for delivered / paid / open states. */
+val SuccessTint = Color(0xFFE7F6EC)
+val SuccessInk = Color(0xFF156E3A)
+
+/** Warm cream canvas behind crisp white cards. */
+val Canvas = Color(0xFFFBF8F3)
+val Paper = Color(0xFFFFFFFF)
+val SurfaceSunk = Color(0xFFF3EEE5)
+
+val Ink = Color(0xFF1A1D21)
+val InkMuted = Color(0xFF6B7078)
+val Line = Color(0xFFEDE6DA)
+
+/** Chili red for errors and declined orders. */
+val Sili = Color(0xFFC62828)
 
 /** Container/content color pairs for order and payment states. */
 data class StatusColors(val container: Color, val content: Color)
 
 object StatusPalette {
-    val pending = StatusColors(Color(0xFFFFF1CC), Color(0xFF7A4F00))
-    val preparing = StatusColors(Color(0xFFDCEBFF), Color(0xFF0B4A8F))
-    val ready = StatusColors(Color(0xFFEDE4FF), Color(0xFF4B2B99))
-    val assigned = StatusColors(Color(0xFFD5F2F0), Color(0xFF00585A))
-    val onTheWay = StatusColors(Color(0xFFFFE3D3), Color(0xFF8A3A00))
-    val delivered = StatusColors(Color(0xFFD7F3E1), Color(0xFF0F5A30))
-    val declined = StatusColors(Color(0xFFFFDAD6), Color(0xFF93000A))
-    val neutral = StatusColors(Color(0xFFECE7DF), Color(0xFF4A453E))
+    val pending = StatusColors(ManggaTint, ManggaDeep)
+    val preparing = StatusColors(Color(0xFFE0ECFF), Color(0xFF14468C))
+    val ready = StatusColors(Color(0xFFEDE6FF), Color(0xFF4A2D96))
+    val assigned = StatusColors(Color(0xFFD9F1EF), Color(0xFF00575A))
+    val onTheWay = StatusColors(DahonTint, DahonOnTint)
+    val delivered = StatusColors(SuccessTint, SuccessInk)
+    val declined = StatusColors(Color(0xFFFFE0DD), Color(0xFF8C1712))
+    val neutral = StatusColors(SurfaceSunk, Color(0xFF47515F))
 }

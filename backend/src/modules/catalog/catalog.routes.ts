@@ -5,32 +5,42 @@ import { pool } from '../../db/pool.js';
 import { authenticate } from '../../middleware/auth.js';
 import { notFound } from '../../lib/errors.js';
 import { parse, parseId, uuid } from '../../lib/validation.js';
+import { computePabiliFeeCentavos, getSettings } from '../business/settings.js';
 
 /** Public: deliverable barangays (needed on the checkout and profile screens). */
 export const serviceAreaRouter = Router();
 
 serviceAreaRouter.get('/', async (_req, res) => {
-  const { rows } = await pool.query<{
-    id: string;
-    barangay: string;
-    municipality: string;
-    province: string;
-    delivery_fee_centavos: number;
-  }>(
-    `SELECT id, barangay, municipality, province, delivery_fee_centavos
-       FROM service_areas
-      WHERE is_active AND municipality = $1 AND province = $2
-      ORDER BY barangay`,
-    [env.serviceMunicipality, env.serviceProvince],
-  );
+  const [settings, { rows }] = await Promise.all([
+    getSettings(pool),
+    pool.query<{
+      id: string;
+      barangay: string;
+      municipality: string;
+      province: string;
+      delivery_fee_centavos: number;
+      distance_km: string | number;
+    }>(
+      `SELECT id, barangay, municipality, province, delivery_fee_centavos, distance_km
+         FROM service_areas
+        WHERE is_active AND municipality = $1 AND province = $2
+        ORDER BY barangay`,
+      [env.serviceMunicipality, env.serviceProvince],
+    ),
+  ]);
   res.json({
-    items: rows.map((r) => ({
-      id: r.id,
-      barangay: r.barangay,
-      municipality: r.municipality,
-      province: r.province,
-      deliveryFeeCentavos: r.delivery_fee_centavos,
-    })),
+    items: rows.map((r) => {
+      const distanceKm = Number(r.distance_km);
+      return {
+        id: r.id,
+        barangay: r.barangay,
+        municipality: r.municipality,
+        province: r.province,
+        deliveryFeeCentavos: r.delivery_fee_centavos,
+        distanceKm,
+        pabiliFeeCentavos: computePabiliFeeCentavos(distanceKm, settings),
+      };
+    }),
   });
 });
 
@@ -51,6 +61,9 @@ interface StoreRow {
   logo_url: string | null;
   barangay: string;
   product_count: number;
+  min_order_centavos: number;
+  rating_avg: string | null;
+  rating_count: number;
 }
 
 const toStore = (r: StoreRow) => ({
@@ -64,13 +77,20 @@ const toStore = (r: StoreRow) => ({
   logoUrl: r.logo_url,
   barangay: r.barangay,
   productCount: r.product_count,
+  minOrderCentavos: r.min_order_centavos,
+  ratingAverage: r.rating_avg != null ? Number(r.rating_avg) : null,
+  ratingCount: Number(r.rating_count ?? 0),
 });
 
 const STORE_SELECT = `
   SELECT s.id, s.name, s.is_open, sp.description, sp.address_line, sp.contact_phone, sp.operating_hours, sp.logo_url,
          sa.barangay,
-         (SELECT count(*) FROM products p WHERE p.store_id = s.id AND NOT p.is_archived AND p.is_available) AS product_count
+         COALESCE(s.min_order_centavos, ps.default_min_order_centavos) AS min_order_centavos,
+         (SELECT count(*) FROM products p WHERE p.store_id = s.id AND NOT p.is_archived AND p.is_available) AS product_count,
+         (SELECT ROUND(AVG(sr.rating)::numeric, 1) FROM store_reviews sr WHERE sr.store_id = s.id) AS rating_avg,
+         (SELECT count(*) FROM store_reviews sr WHERE sr.store_id = s.id) AS rating_count
     FROM stores s
+    CROSS JOIN platform_settings ps
     JOIN users u ON u.id = s.owner_user_id
     JOIN service_areas sa ON sa.id = s.service_area_id
     LEFT JOIN store_profiles sp ON sp.store_id = s.id`;

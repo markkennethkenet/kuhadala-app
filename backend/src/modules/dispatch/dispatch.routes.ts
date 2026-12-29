@@ -4,10 +4,12 @@ import { env } from '../../config/env.js';
 import { type Tx, isUniqueViolation, pool, withTransaction } from '../../db/pool.js';
 import { authenticate, getAuth, requireRole } from '../../middleware/auth.js';
 import { conflict, notFound } from '../../lib/errors.js';
-import { pagination, parse, parseId, uuid } from '../../lib/validation.js';
+import { pagination, parse, parseId, text, uuid } from '../../lib/validation.js';
 import { notifyUsers } from '../notifications/notification.service.js';
-import { getOrderDetail, listOrders } from '../orders/order.queries.js';
+import { cancelOrder } from '../orders/order.actions.js';
+import { getOrderDetailFor, listOrders } from '../orders/order.queries.js';
 import { ACTIVE_STATUSES, FINAL_STATUSES, ORDER_STATUSES, applyTransition, lockOrder, recordHistory } from '../orders/workflow.js';
+import { markGcashPaid } from '../payments/webhook.routes.js';
 
 export const dispatchRouter = Router();
 dispatchRouter.use(authenticate, requireRole('DISPATCHER'));
@@ -67,7 +69,7 @@ dispatchRouter.get('/orders', async (req, res) => {
 });
 
 dispatchRouter.get('/orders/:id', async (req, res) => {
-  res.json(await getOrderDetail(pool, parseId(req.params.id, 'Order')));
+  res.json(await getOrderDetailFor(pool, parseId(req.params.id, 'Order'), 'DISPATCHER'));
 });
 
 // ---------------------------------------------------------------------------
@@ -268,5 +270,25 @@ dispatchRouter.post('/orders/:id/assign', async (req, res) => {
     throw err;
   }
 
-  res.json(await getOrderDetail(pool, orderId));
+  res.json(await getOrderDetailFor(pool, orderId, 'DISPATCHER'));
+});
+
+const cancelSchema = z.object({ reason: text(300, 3) });
+
+/** Dispatchers can cancel an order at any point before the rider picks it up. */
+dispatchRouter.post('/orders/:id/cancel', async (req, res) => {
+  const orderId = parseId(req.params.id, 'Order');
+  const { reason } = parse(cancelSchema, req.body);
+  const actor = { userId: getAuth(req).userId, role: 'DISPATCHER' as const };
+  await withTransaction(async (tx) => {
+    const order = await lockOrder(tx, orderId);
+    await cancelOrder(tx, order, actor, reason);
+  });
+  res.json(await getOrderDetailFor(pool, orderId, 'DISPATCHER'));
+});
+
+dispatchRouter.post('/orders/:id/verify-gcash', async (req, res) => {
+  const orderId = parseId(req.params.id, 'Order');
+  await withTransaction((tx) => markGcashPaid(tx, orderId, { verifiedBy: getAuth(req).userId }));
+  res.json(await getOrderDetailFor(pool, orderId, 'DISPATCHER'));
 });

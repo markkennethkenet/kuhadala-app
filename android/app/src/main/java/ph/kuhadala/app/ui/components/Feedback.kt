@@ -64,13 +64,13 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(72.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            Modifier.size(88.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(36.dp))
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
         }
         Spacer(Modifier.height(Spacing.lg))
-        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Spacer(Modifier.height(Spacing.xs))
         Text(
             message,
@@ -81,7 +81,7 @@ fun EmptyState(
         )
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(Spacing.lg))
-            SecondaryButton(actionLabel, onAction, modifier = Modifier.widthIn(max = 260.dp))
+            PrimaryButton(actionLabel, onAction, modifier = Modifier.widthIn(max = 240.dp))
         }
     }
 }
@@ -158,7 +158,7 @@ fun InfoBanner(
     contentColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSecondaryContainer,
 ) {
     Surface(modifier.fillMaxWidth(), color = containerColor, contentColor = contentColor, shape = MaterialTheme.shapes.medium) {
-        Row(Modifier.padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(Spacing.sm))
             Text(text, style = MaterialTheme.typography.bodyMedium)

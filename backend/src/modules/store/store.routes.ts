@@ -5,8 +5,8 @@ import { pool, withTransaction } from '../../db/pool.js';
 import { authenticate, getAuth, loadOwnStore, requireRole } from '../../middleware/auth.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { optionalPhone, optionalText, pagination, parse, parseId, text, uuid } from '../../lib/validation.js';
-import { notifyActiveDispatchers, notifyUsers } from '../notifications/notification.service.js';
-import { getOrderDetail, listOrders } from '../orders/order.queries.js';
+import { notifyActiveDispatchers, notifyAvailableRiders, notifyUsers } from '../notifications/notification.service.js';
+import { getOrderDetailFor, listOrders } from '../orders/order.queries.js';
 import { ACTIVE_STATUSES, FINAL_STATUSES, ORDER_STATUSES, applyTransition, lockOrder } from '../orders/workflow.js';
 import { deleteImage, imageUpload, saveImage } from '../uploads/images.js';
 
@@ -33,10 +33,17 @@ async function loadStoreProfile(id: string) {
     logo_url: string | null;
     barangay: string;
     municipality: string;
+    commission_bps: number;
+    min_order_centavos: number;
+    commission_free_until: Date | null;
   }>(
     `SELECT s.id, s.name, s.is_open, s.is_participating, sp.description, sp.address_line, sp.contact_phone,
-            sp.operating_hours, sp.logo_url, sa.barangay, sa.municipality
+            sp.operating_hours, sp.logo_url, sa.barangay, sa.municipality,
+            COALESCE(s.commission_bps, ps.default_commission_bps) AS commission_bps,
+            COALESCE(s.min_order_centavos, ps.default_min_order_centavos) AS min_order_centavos,
+            s.commission_free_until
        FROM stores s
+       CROSS JOIN platform_settings ps
        JOIN service_areas sa ON sa.id = s.service_area_id
        LEFT JOIN store_profiles sp ON sp.store_id = s.id
       WHERE s.id = $1`,
@@ -55,11 +62,56 @@ async function loadStoreProfile(id: string) {
     logoUrl: s.logo_url,
     barangay: s.barangay,
     municipality: s.municipality,
+    commissionBps: s.commission_bps,
+    minOrderCentavos: s.min_order_centavos,
+    commissionFreeUntil: s.commission_free_until ? s.commission_free_until.toISOString().slice(0, 10) : null,
   };
 }
 
 storeRouter.get('/me', async (req, res) => {
   res.json(await loadStoreProfile(storeId(req)));
+});
+
+/** Store owner sales & payout summary (Today, Last 7 days, All time) from delivered orders. */
+storeRouter.get('/sales', async (req, res) => {
+  const id = storeId(req);
+  const { rows } = await pool.query<{
+    today_orders: number;
+    today_gross: number;
+    today_commission: number;
+    week_orders: number;
+    week_gross: number;
+    week_commission: number;
+    all_orders: number;
+    all_gross: number;
+    all_commission: number;
+  }>(
+    `SELECT
+        COUNT(*) FILTER (WHERE delivered_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'Asia/Manila')::int AS today_orders,
+        COALESCE(SUM(subtotal_centavos) FILTER (WHERE delivered_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'Asia/Manila'), 0)::int AS today_gross,
+        COALESCE(SUM(commission_centavos) FILTER (WHERE delivered_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'Asia/Manila'), 0)::int AS today_commission,
+        COUNT(*) FILTER (WHERE delivered_at >= now() - interval '7 days')::int AS week_orders,
+        COALESCE(SUM(subtotal_centavos) FILTER (WHERE delivered_at >= now() - interval '7 days'), 0)::int AS week_gross,
+        COALESCE(SUM(commission_centavos) FILTER (WHERE delivered_at >= now() - interval '7 days'), 0)::int AS week_commission,
+        COUNT(*)::int AS all_orders,
+        COALESCE(SUM(subtotal_centavos), 0)::int AS all_gross,
+        COALESCE(SUM(commission_centavos), 0)::int AS all_commission
+       FROM orders
+      WHERE store_id = $1 AND status = 'DELIVERED'`,
+    [id],
+  );
+  const r = rows[0]!;
+  const bucket = (orders: number, gross: number, comm: number) => ({
+    orderCount: orders,
+    grossCentavos: gross,
+    commissionCentavos: comm,
+    netPayoutCentavos: gross - comm,
+  });
+  res.json({
+    today: bucket(r.today_orders, r.today_gross, r.today_commission),
+    week: bucket(r.week_orders, r.week_gross, r.week_commission),
+    allTime: bucket(r.all_orders, r.all_gross, r.all_commission),
+  });
 });
 
 const storeUpdateSchema = z.object({
@@ -130,10 +182,11 @@ storeRouter.get('/dashboard', async (req, res) => {
         GROUP BY status`,
       [id, ACTIVE_STATUSES],
     ),
-    pool.query<{ delivered: number; declined: number; sales: number }>(
+    pool.query<{ delivered: number; declined: number; sales: number; commission: number }>(
       `SELECT count(*) FILTER (WHERE status = 'DELIVERED') AS delivered,
               count(*) FILTER (WHERE status = 'DECLINED_BY_STORE') AS declined,
-              COALESCE(sum(subtotal_centavos) FILTER (WHERE status = 'DELIVERED'), 0) AS sales
+              COALESCE(sum(subtotal_centavos) FILTER (WHERE status = 'DELIVERED'), 0) AS sales,
+              COALESCE(sum(commission_centavos) FILTER (WHERE status = 'DELIVERED'), 0) AS commission
          FROM orders
         WHERE store_id = $1
           AND COALESCE(delivered_at, declined_at) >= (date_trunc('day', now() AT TIME ZONE $2) AT TIME ZONE $2)`,
@@ -145,7 +198,13 @@ storeRouter.get('/dashboard', async (req, res) => {
   const t = today.rows[0]!;
   res.json({
     activeByStatus: byStatus,
-    today: { deliveredCount: t.delivered, declinedCount: t.declined, deliveredSalesCentavos: t.sales },
+    today: {
+      deliveredCount: t.delivered,
+      declinedCount: t.declined,
+      deliveredSalesCentavos: t.sales,
+      commissionCentavos: t.commission,
+      netSalesCentavos: t.sales - t.commission,
+    },
     store: await loadStoreProfile(id),
   });
 });
@@ -373,7 +432,7 @@ storeRouter.get('/orders', async (req, res) => {
 });
 
 storeRouter.get('/orders/:id', async (req, res) => {
-  const order = await getOrderDetail(pool, parseId(req.params.id, 'Order'));
+  const order = await getOrderDetailFor(pool, parseId(req.params.id, 'Order'), 'STORE');
   if (order.store.id !== storeId(req)) throw notFound('Order not found');
   res.json(order);
 });
@@ -391,7 +450,7 @@ storeRouter.post('/orders/:id/accept', async (req, res) => {
       orderId,
     });
   });
-  res.json(await getOrderDetail(pool, orderId));
+  res.json(await getOrderDetailFor(pool, orderId, 'STORE'));
 });
 
 const declineSchema = z.object({ reason: text(300, 3) });
@@ -418,7 +477,7 @@ storeRouter.post('/orders/:id/decline', async (req, res) => {
       orderId,
     });
   });
-  res.json(await getOrderDetail(pool, orderId));
+  res.json(await getOrderDetailFor(pool, orderId, 'STORE'));
 });
 
 storeRouter.post('/orders/:id/ready', async (req, res) => {
@@ -430,7 +489,13 @@ storeRouter.post('/orders/:id/ready', async (req, res) => {
     await notifyActiveDispatchers(tx, {
       type: 'ORDER_READY',
       title: 'Order ready for rider assignment',
-      body: `Order ${order.order_number} is ready for pickup. Assign a rider.`,
+      body: `Order ${order.order_number} is ready for pickup. Riders have been notified.`,
+      orderId,
+    });
+    await notifyAvailableRiders(tx, {
+      type: 'ORDER_READY',
+      title: 'New delivery ready to claim!',
+      body: `Order ${order.order_number} is ready for pickup. Open Deliveries to accept.`,
       orderId,
     });
     await notifyUsers(tx, [order.customer_id], {
@@ -440,5 +505,5 @@ storeRouter.post('/orders/:id/ready', async (req, res) => {
       orderId,
     });
   });
-  res.json(await getOrderDetail(pool, orderId));
+  res.json(await getOrderDetailFor(pool, orderId, 'STORE'));
 });

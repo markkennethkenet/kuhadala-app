@@ -16,6 +16,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY migrations ./migrations
+COPY public ./public
 RUN mkdir -p /app/uploads && chown app:app /app/uploads
 USER app
 EXPOSE 4000

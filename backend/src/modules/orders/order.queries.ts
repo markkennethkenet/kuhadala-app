@@ -30,6 +30,8 @@ interface OrderDetailRow {
   delivery_address_line: string;
   delivery_landmark: string | null;
   delivery_instructions: string | null;
+  delivery_lat: number | null;
+  delivery_lng: number | null;
   contact_name: string;
   contact_phone: string;
   subtotal_centavos: number;
@@ -40,6 +42,9 @@ interface OrderDetailRow {
   payment_amount: number;
   payment_collected_at: Date | null;
   payment_collected_amount: number | null;
+  payment_provider: string | null;
+  payment_reference_number: string | null;
+  payment_checkout_url: string | null;
   decline_reason: string | null;
   created_at: Date;
   updated_at: Date;
@@ -56,6 +61,25 @@ interface OrderDetailRow {
   assigned_at: Date | null;
   acknowledged_at: Date | null;
   picked_up_at: Date | null;
+  commission_bps: number;
+  commission_centavos: number;
+  platform_fee_centavos: number;
+  rider_earning_centavos: number;
+  cancelled_at: Date | null;
+  cancel_reason: string | null;
+  failed_at: Date | null;
+  failure_reason: string | null;
+  failure_compensated: boolean;
+  call_attempts: number | null;
+  delivery_proof_image_url: string | null;
+  review_rating: number | null;
+  review_comment: string | null;
+  quick_stop_note: string | null;
+  quick_stop_fee_centavos: number;
+  is_gift: boolean;
+  gift_sender_name: string | null;
+  gift_message: string | null;
+  suki_free_delivery: boolean;
 }
 
 export async function getOrderDetail(db: Db, orderId: string) {
@@ -65,14 +89,19 @@ export async function getOrderDetail(db: Db, orderId: string) {
             o.customer_id, cu.full_name AS customer_name, cu.phone AS customer_phone,
             o.service_area_id, sa.barangay, sa.municipality, sa.province,
             o.delivery_address_line, o.delivery_landmark, o.delivery_instructions,
+            o.delivery_lat, o.delivery_lng,
             o.contact_name, o.contact_phone,
             o.subtotal_centavos, o.delivery_fee_centavos, o.total_centavos,
             p.method AS payment_method, p.status AS payment_status, p.amount_centavos AS payment_amount,
             p.collected_at AS payment_collected_at, p.collected_amount_centavos AS payment_collected_amount,
+            p.provider AS payment_provider, p.reference_number AS payment_reference_number, p.checkout_url AS payment_checkout_url,
             o.decline_reason, o.created_at, o.updated_at, o.accepted_at, o.ready_at, o.delivered_at, o.declined_at,
             ra.rider_id, ru.full_name AS rider_name, ru.phone AS rider_phone,
             rp.vehicle_type, rp.plate_number, ra.status AS assignment_status, ra.assigned_at, ra.acknowledged_at,
-            dr.picked_up_at
+            dr.picked_up_at, o.commission_bps, o.commission_centavos, o.platform_fee_centavos, o.rider_earning_centavos,
+            o.cancelled_at, o.cancel_reason, o.failed_at, o.failure_reason, o.failure_compensated, dr.call_attempts,
+            o.delivery_proof_image_url, sr.rating AS review_rating, sr.comment AS review_comment,
+            o.quick_stop_note, o.quick_stop_fee_centavos, o.is_gift, o.gift_sender_name, o.gift_message, o.suki_free_delivery
        FROM orders o
        JOIN stores s ON s.id = o.store_id
        LEFT JOIN store_profiles sp ON sp.store_id = s.id
@@ -83,6 +112,7 @@ export async function getOrderDetail(db: Db, orderId: string) {
        LEFT JOIN users ru ON ru.id = ra.rider_id
        LEFT JOIN rider_profiles rp ON rp.user_id = ra.rider_id
        LEFT JOIN delivery_records dr ON dr.order_id = o.id
+       LEFT JOIN store_reviews sr ON sr.order_id = o.id
       WHERE o.id = $1`,
     [orderId],
   );
@@ -129,6 +159,19 @@ export async function getOrderDetail(db: Db, orderId: string) {
     deliveredAt: o.delivered_at,
     declinedAt: o.declined_at,
     declineReason: o.decline_reason,
+    cancelledAt: o.cancelled_at,
+    cancelReason: o.cancel_reason,
+    failedAt: o.failed_at,
+    failureReason: o.failure_reason,
+    callAttempts: o.call_attempts,
+    deliveryProofImageUrl: o.delivery_proof_image_url,
+    review: o.review_rating != null ? { rating: o.review_rating, comment: o.review_comment } : null,
+    quickStopNote: o.quick_stop_note,
+    quickStopFeeCentavos: o.quick_stop_fee_centavos,
+    isGift: o.is_gift,
+    giftSenderName: o.gift_sender_name,
+    giftMessage: o.gift_message,
+    sukiFreeDelivery: o.suki_free_delivery,
     store: { id: o.store_id, name: o.store_name, addressLine: o.store_address, contactPhone: o.store_phone },
     customer: { id: o.customer_id, fullName: o.customer_name, phone: o.customer_phone },
     delivery: {
@@ -138,6 +181,8 @@ export async function getOrderDetail(db: Db, orderId: string) {
       instructions: o.delivery_instructions,
       contactName: o.contact_name,
       contactPhone: o.contact_phone,
+      latitude: o.delivery_lat,
+      longitude: o.delivery_lng,
     },
     items: items.rows.map((i) => ({
       productId: i.product_id,
@@ -155,7 +200,19 @@ export async function getOrderDetail(db: Db, orderId: string) {
       amountCentavos: o.payment_amount,
       collectedAt: o.payment_collected_at,
       collectedAmountCentavos: o.payment_collected_amount,
+      provider: o.payment_provider,
+      referenceNumber: o.payment_reference_number,
+      checkoutUrl: o.payment_checkout_url,
     },
+    /** How the money is divided. Trimmed per role by forRole(). */
+    settlement: {
+      commissionBps: o.commission_bps as number | undefined,
+      commissionCentavos: o.commission_centavos as number | undefined,
+      storePayoutCentavos: (o.subtotal_centavos - o.commission_centavos) as number | undefined,
+      platformFeeCentavos: o.platform_fee_centavos as number | undefined,
+      riderEarningCentavos: o.rider_earning_centavos as number | undefined,
+      failureCompensated: o.failure_compensated as boolean | undefined,
+    } as Settlement | null,
     rider: o.rider_id
       ? {
           id: o.rider_id,
@@ -181,6 +238,50 @@ export async function getOrderDetail(db: Db, orderId: string) {
 }
 
 export type OrderDetail = Awaited<ReturnType<typeof getOrderDetail>>;
+
+export interface Settlement {
+  commissionBps?: number;
+  commissionCentavos?: number;
+  storePayoutCentavos?: number;
+  platformFeeCentavos?: number;
+  riderEarningCentavos?: number;
+  failureCompensated?: boolean;
+}
+
+/**
+ * Each role sees only its part of the money split: customers see none of it,
+ * stores see their commission and payout, riders see their earning and how
+ * much to pay the store at pickup. Dispatchers and admins see everything.
+ */
+export function forRole(detail: OrderDetail, role: Role): OrderDetail {
+  const s = detail.settlement;
+  if (!s) return detail;
+  switch (role) {
+    case 'CUSTOMER':
+      return { ...detail, settlement: null };
+    case 'STORE':
+      return {
+        ...detail,
+        settlement: { commissionBps: s.commissionBps, commissionCentavos: s.commissionCentavos, storePayoutCentavos: s.storePayoutCentavos },
+      };
+    case 'RIDER':
+      return {
+        ...detail,
+        settlement: {
+          storePayoutCentavos: s.storePayoutCentavos,
+          riderEarningCentavos: s.riderEarningCentavos,
+          failureCompensated: s.failureCompensated,
+        },
+      };
+    default:
+      return detail;
+  }
+}
+
+/** Loads an order detail already trimmed for the caller's role. */
+export async function getOrderDetailFor(db: Db, orderId: string, role: Role) {
+  return forRole(await getOrderDetail(db, orderId), role);
+}
 
 export interface OrderListFilter {
   customerId?: string;
@@ -209,7 +310,9 @@ interface OrderSummaryRow {
   customer_name: string;
   barangay: string;
   delivery_address_line: string;
+  payment_method: string;
   payment_status: string;
+  payment_reference_number: string | null;
   item_count: number;
   rider_id: string | null;
   rider_name: string | null;
@@ -232,7 +335,7 @@ export async function listOrders(db: Db, f: OrderListFilter) {
     const r = `$${params.length}`;
     if (f.riderActiveOnly) {
       where.push(`EXISTS (SELECT 1 FROM rider_assignments x WHERE x.order_id = o.id AND x.rider_id = ${r}
-                   AND (x.status IN ('ASSIGNED','ACKNOWLEDGED') OR (x.status = 'COMPLETED' AND p.status = 'PENDING')))`);
+                   AND (x.status IN ('ASSIGNED','ACKNOWLEDGED') OR (x.status = 'COMPLETED' AND p.method = 'COD' AND p.status = 'PENDING')))`);
     } else if (f.riderCompletedOnly) {
       where.push(`EXISTS (SELECT 1 FROM rider_assignments x WHERE x.order_id = o.id AND x.rider_id = ${r} AND x.status = 'COMPLETED')`);
     } else {
@@ -244,7 +347,7 @@ export async function listOrders(db: Db, f: OrderListFilter) {
   const { rows } = await db.query<OrderSummaryRow>(
     `SELECT o.id, o.order_number, o.status, o.created_at, o.updated_at, o.total_centavos,
             o.store_id, s.name AS store_name, cu.full_name AS customer_name, sa.barangay, o.delivery_address_line,
-            p.status AS payment_status,
+            p.method AS payment_method, p.status AS payment_status, p.reference_number AS payment_reference_number,
             (SELECT COALESCE(sum(oi.quantity), 0) FROM order_items oi WHERE oi.order_id = o.id) AS item_count,
             ra.rider_id, ru.full_name AS rider_name, ra.status AS assignment_status
        FROM orders o
@@ -273,7 +376,9 @@ export async function listOrders(db: Db, f: OrderListFilter) {
     customerName: r.customer_name,
     barangay: r.barangay,
     deliveryAddressLine: r.delivery_address_line,
+    paymentMethod: r.payment_method,
     paymentStatus: r.payment_status,
+    paymentReferenceNumber: r.payment_reference_number,
     itemCount: r.item_count,
     riderId: r.rider_id,
     riderName: r.rider_name,

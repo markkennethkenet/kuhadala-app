@@ -1,17 +1,24 @@
 package ph.kuhadala.app.ui.store
 
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -23,9 +30,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
+import ph.kuhadala.app.core.ImageCompressor
 import ph.kuhadala.app.core.isValidPhMobile
 import ph.kuhadala.app.data.remote.StoreProfileDto
 import ph.kuhadala.app.data.remote.StoreProfileUpdate
@@ -41,7 +51,9 @@ import ph.kuhadala.app.ui.components.InfoRow
 import ph.kuhadala.app.ui.components.KScreen
 import ph.kuhadala.app.ui.components.KTextField
 import ph.kuhadala.app.ui.components.PrimaryButton
+import ph.kuhadala.app.ui.components.SecondaryButton
 import ph.kuhadala.app.ui.components.SectionCard
+import ph.kuhadala.app.ui.components.StoreCover
 import ph.kuhadala.app.ui.theme.Spacing
 
 class StoreProfileViewModel(private val repo: StoreOwnerRepository) : LoadViewModel<StoreProfileDto>({ repo.profile() }) {
@@ -53,6 +65,8 @@ class StoreProfileViewModel(private val repo: StoreOwnerRepository) : LoadViewMo
     var errors by mutableStateOf<Map<String, String>>(emptyMap())
         private set
     var saving by mutableStateOf(false)
+        private set
+    var uploadingLogo by mutableStateOf(false)
         private set
     private var filled = false
 
@@ -67,6 +81,25 @@ class StoreProfileViewModel(private val repo: StoreOwnerRepository) : LoadViewMo
     }
 
     fun setOpen(open: Boolean) = runAction("open", if (open) "Store is open" else "Store is closed", { repo.setOpen(open) })
+
+    fun uploadLogo(context: Context, uri: Uri) {
+        if (uploadingLogo) return
+        uploadingLogo = true
+        viewModelScope.launch {
+            val bytes = runCatching { ImageCompressor.compress(context, uri) }.getOrNull()
+            if (bytes == null) {
+                message = UserMessage("Could not read that image", isError = true)
+            } else {
+                repo.uploadLogo(bytes)
+                    .onSuccess {
+                        setData(it)
+                        message = UserMessage("Store cover photo updated")
+                    }
+                    .onFailure { message = UserMessage(it.userMessage, isError = true) }
+            }
+            uploadingLogo = false
+        }
+    }
 
     fun save(onSaved: () -> Unit) {
         errors = buildMap {
@@ -99,7 +132,11 @@ class StoreProfileViewModel(private val repo: StoreOwnerRepository) : LoadViewMo
 fun StoreProfileScreen(onNotifications: () -> Unit) {
     val auth = LocalAppContainer.current.authRepository
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val vm = appViewModel { StoreProfileViewModel(it.storeOwnerRepository) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) vm.uploadLogo(context, uri)
+    }
 
     KScreen(title = "Store profile", onNotifications = onNotifications, message = vm.message, onMessageShown = { vm.message = null }) {
         AsyncContent(vm.state, onRetry = vm::load, onRefresh = vm::refresh) { store ->
@@ -108,6 +145,16 @@ fun StoreProfileScreen(onNotifications: () -> Unit) {
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(Spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
+                SectionCard(title = "Store photo") {
+                    StoreCover(store.name, store.logoUrl, Modifier.fillMaxWidth().height(140.dp), shape = RoundedCornerShape(16.dp))
+                    Spacer(Modifier.height(Spacing.sm))
+                    SecondaryButton(
+                        if (store.logoUrl != null) "Change store photo" else "Upload store photo",
+                        { picker.launch("image/*") },
+                        icon = Icons.Filled.PhotoCamera,
+                        loading = vm.uploadingLogo,
+                    )
+                }
                 SectionCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {

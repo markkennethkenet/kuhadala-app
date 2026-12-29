@@ -22,28 +22,28 @@ async function orderCount() {
 describe('checkout pricing', () => {
   it('ignores any prices or totals sent by the client', async () => {
     const body = {
-      ...checkoutBody(w, [{ productId: w.products.adobo, quantity: 1, priceCentavos: 1 } as never]),
+      ...checkoutBody(w, [{ productId: w.products.adobo, quantity: 2, priceCentavos: 1 } as never]),
       totalCentavos: 1,
       subtotalCentavos: 1,
       deliveryFeeCentavos: 0,
     };
     const res = await place(body).expect(201);
     expect(res.body.items[0].unitPriceCentavos).toBe(8500);
-    expect(res.body.totalCentavos).toBe(8500 + 3000);
+    expect(res.body.totalCentavos).toBe(2 * 8500 + 3000);
   });
 
   it('merges duplicate lines of the same product', async () => {
     const res = await place(
       checkoutBody(w, [
-        { productId: w.products.rice, quantity: 1 },
-        { productId: w.products.rice, quantity: 2 },
+        { productId: w.products.rice, quantity: 4 },
+        { productId: w.products.rice, quantity: 3 },
       ]),
     ).expect(201);
-    expect(res.body.items).toEqual([expect.objectContaining({ quantity: 3, lineTotalCentavos: 4500 })]);
+    expect(res.body.items).toEqual([expect.objectContaining({ quantity: 7, lineTotalCentavos: 10500 })]);
   });
 
   it('keeps the price paid even if the store changes it later', async () => {
-    const res = await place(checkoutBody(w, [{ productId: w.products.adobo, quantity: 1 }])).expect(201);
+    const res = await place(checkoutBody(w, [{ productId: w.products.adobo, quantity: 2 }])).expect(201);
     await as(w.store.token).patch(`/api/v1/store/products/${w.products.adobo}`, { priceCentavos: 9999 }).expect(200);
     const again = await as(w.customer.token).get(`${ORDERS}/${res.body.id}`).expect(200);
     expect(again.body.items[0].unitPriceCentavos).toBe(8500);
@@ -65,7 +65,7 @@ describe('duplicate submission protection', () => {
 
   it('returns the same order when a request is retried with the same key', async () => {
     const key = crypto.randomUUID();
-    const body = checkoutBody(w, [{ productId: w.products.adobo, quantity: 1 }]);
+    const body = checkoutBody(w, [{ productId: w.products.adobo, quantity: 2 }]);
     const first = await place(body, key).expect(201);
     const second = await place(body, key).expect(200);
     expect(second.body.id).toBe(first.body.id);
@@ -87,7 +87,7 @@ describe('duplicate submission protection', () => {
 
   it('keeps keys per customer', async () => {
     const key = crypto.randomUUID();
-    const body = checkoutBody(w, [{ productId: w.products.adobo, quantity: 1 }]);
+    const body = checkoutBody(w, [{ productId: w.products.adobo, quantity: 2 }]);
     const a = await place(body, key, w.customer.token).expect(201);
     const b = await place(body, key, w.customer2.token).expect(201);
     expect(a.body.id).not.toBe(b.body.id);

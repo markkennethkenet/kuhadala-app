@@ -79,7 +79,7 @@ npm run db:seed
 npm run dev
 ```
 
-Check it is up at `http://localhost:4000/health`.
+Check it is up at `http://localhost:4000/health`, open the Admin Panel at `http://localhost:4000/admin`, or view the public partner application form at `http://localhost:4000/partner`.
 
 | Script | What it does |
 |---|---|
@@ -94,7 +94,7 @@ Check it is up at `http://localhost:4000/health`.
 
 ### Development accounts
 
-The seed creates a dispatcher, three store owners, three riders and a customer. Their emails and
+The seed creates an admin (`admin@kuhadala.test`), a dispatcher, three store owners, three riders and a customer. Their emails and
 the shared development password are listed at the top of
 [`backend/src/db/seed.ts`](../backend/src/db/seed.ts). Set `SEED_PASSWORD` before seeding to choose
 your own password. Never seed a production database (the script refuses when `NODE_ENV=production`).
@@ -117,6 +117,9 @@ your own password. Never seed a production database (the script refuses when `NO
 | `AUTH_RATE_LIMIT_MAX` | `20` | Login/registration attempts per IP per 15 minutes |
 | `SERVICE_MUNICIPALITY` / `SERVICE_PROVINCE` | `Monkayo` / `Davao de Oro` | The only area checkout accepts |
 | `APP_TIMEZONE` | `Asia/Manila` | Defines "today" for dashboards |
+| `RESEND_API_KEY` | empty | Optional Resend API key for partner application/approval emails (logs to console if empty) |
+| `EMAIL_FROM` | `Kuhadala <onboarding@resend.dev>` | Sender address for transactional emails |
+| `ADMIN_NOTIFICATION_EMAIL` | empty | Email address notified when a store submits a partner application |
 
 ## 3. Run the Android app
 

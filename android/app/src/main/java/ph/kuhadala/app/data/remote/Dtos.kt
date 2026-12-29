@@ -18,6 +18,7 @@ data class UserDto(
     val email: String,
     val fullName: String,
     val phone: String? = null,
+    val phoneVerified: Boolean = true,
     val role: String,
 )
 
@@ -43,6 +44,68 @@ data class RefreshRequest(val refreshToken: String)
 data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
 
 @Serializable
+data class ForgotPasswordRequest(val email: String)
+
+@Serializable
+data class ResetPasswordRequest(val email: String, val code: String, val newPassword: String)
+
+@Serializable
+data class PhoneOtpRequest(val phone: String, val channel: String = "SMS")
+
+@Serializable
+data class PhoneOtpRequestResponse(
+    val ok: Boolean = true,
+    val phone: String,
+    val channel: String,
+    val isExistingUser: Boolean = false,
+    val delivered: Boolean = false,
+    val provider: String = "console",
+    val devCode: String? = null,
+)
+
+@Serializable
+data class PhoneOtpVerifyRequest(
+    val phone: String,
+    val code: String,
+    val fullName: String? = null,
+)
+
+@Serializable
+data class SocialLoginRequest(
+    val provider: String,
+    val idToken: String? = null,
+    val accessToken: String? = null,
+    val email: String? = null,
+    val fullName: String? = null,
+)
+
+@Serializable
+data class LinkPhoneRequest(val phone: String, val code: String)
+
+@Serializable
+data class GcashConfigDto(
+    val enabled: Boolean = false,
+    val mode: String = "DIRECT",
+    val accountName: String? = null,
+    val mobileNumber: String? = null,
+)
+
+@Serializable
+data class AppConfigDto(
+    val defaultMinOrderCentavos: Int = 10000,
+    val supportPhone: String? = null,
+    val supportFacebookUrl: String? = null,
+    val latestAndroidVersionCode: Int = 1,
+    val androidDownloadUrl: String? = null,
+    val gcash: GcashConfigDto? = null,
+    val pabiliServiceFeeCentavos: Int = 4500,
+    val baseDeliveryFeeCentavos: Int = 3500,
+    val baseDeliveryDistanceKm: Double = 3.0,
+    val extraKmFeeCentavos: Int = 1000,
+    val maxDeliveryDistanceKm: Double = 10.0,
+)
+
+@Serializable
 data class SessionStoreDto(val id: String, val name: String, val isOpen: Boolean)
 
 @Serializable
@@ -66,6 +129,8 @@ data class ServiceAreaDto(
     val municipality: String,
     val province: String,
     val deliveryFeeCentavos: Int = 0,
+    val distanceKm: Double = 2.0,
+    val pabiliFeeCentavos: Int? = null,
 )
 
 @Serializable
@@ -80,6 +145,9 @@ data class StoreSummaryDto(
     val logoUrl: String? = null,
     val barangay: String? = null,
     val productCount: Int = 0,
+    val minOrderCentavos: Int? = null,
+    val ratingAverage: Double? = null,
+    val ratingCount: Int = 0,
 )
 
 @Serializable
@@ -96,6 +164,9 @@ data class StoreDetailDto(
     val operatingHours: String? = null,
     val logoUrl: String? = null,
     val barangay: String? = null,
+    val minOrderCentavos: Int? = null,
+    val ratingAverage: Double? = null,
+    val ratingCount: Int = 0,
     val categories: List<CategoryDto> = emptyList(),
 )
 
@@ -126,6 +197,10 @@ data class CustomerProfileDto(
     val defaultServiceAreaName: String? = null,
     val defaultAddressLine: String? = null,
     val defaultLandmark: String? = null,
+    val defaultLatitude: Double? = null,
+    val defaultLongitude: Double? = null,
+    val sukiStamps: Int = 0,
+    val sukiFreeDeliveryReady: Boolean = false,
 )
 
 @Serializable
@@ -148,6 +223,8 @@ data class DeliveryDetailsRequest(
     val instructions: String?,
     val contactName: String,
     val contactPhone: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 @Serializable
@@ -155,6 +232,12 @@ data class CheckoutRequest(
     val storeId: String,
     val items: List<CheckoutItem>,
     val delivery: DeliveryDetailsRequest,
+    val paymentMethod: String = "COD",
+    val gcashReferenceNumber: String? = null,
+    val quickStopNote: String? = null,
+    val isGift: Boolean = false,
+    val giftSenderName: String? = null,
+    val giftMessage: String? = null,
 )
 
 @Serializable
@@ -171,6 +254,8 @@ data class QuoteDto(
     val items: List<QuoteLineDto>,
     val subtotalCentavos: Int,
     val deliveryFeeCentavos: Int,
+    val quickStopFeeCentavos: Int = 0,
+    val sukiFreeDelivery: Boolean = false,
     val totalCentavos: Int,
     val paymentMethod: String,
 )
@@ -193,6 +278,7 @@ data class OrderSummaryDto(
     val customerName: String,
     val barangay: String,
     val deliveryAddressLine: String,
+    val paymentMethod: String = "COD",
     val paymentStatus: String,
     val itemCount: Int,
     val riderId: String? = null,
@@ -214,6 +300,8 @@ data class OrderDeliveryDto(
     val instructions: String? = null,
     val contactName: String,
     val contactPhone: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 @Serializable
@@ -232,6 +320,9 @@ data class PaymentDto(
     val amountCentavos: Int,
     val collectedAt: String? = null,
     val collectedAmountCentavos: Int? = null,
+    val provider: String? = null,
+    val referenceNumber: String? = null,
+    val checkoutUrl: String? = null,
 )
 
 @Serializable
@@ -244,6 +335,36 @@ data class OrderRiderDto(
     val assignmentStatus: String? = null,
     val assignedAt: String? = null,
     val acknowledgedAt: String? = null,
+)
+
+@Serializable
+data class OrderReviewDto(
+    val rating: Int,
+    val comment: String? = null,
+)
+
+@Serializable
+data class ReviewRequest(
+    val rating: Int,
+    val comment: String? = null,
+)
+
+@Serializable
+data class FavoriteStoresDto(val storeIds: List<String> = emptyList())
+
+@Serializable
+data class StoreSalesBucketDto(
+    val orderCount: Int = 0,
+    val grossCentavos: Int = 0,
+    val commissionCentavos: Int = 0,
+    val netPayoutCentavos: Int = 0,
+)
+
+@Serializable
+data class StoreSalesDto(
+    val today: StoreSalesBucketDto = StoreSalesBucketDto(),
+    val week: StoreSalesBucketDto = StoreSalesBucketDto(),
+    val allTime: StoreSalesBucketDto = StoreSalesBucketDto(),
 )
 
 @Serializable
@@ -271,6 +392,19 @@ data class OrderDetailDto(
     val deliveredAt: String? = null,
     val declinedAt: String? = null,
     val declineReason: String? = null,
+    val cancelledAt: String? = null,
+    val cancelReason: String? = null,
+    val failedAt: String? = null,
+    val failureReason: String? = null,
+    val callAttempts: Int? = null,
+    val deliveryProofImageUrl: String? = null,
+    val review: OrderReviewDto? = null,
+    val quickStopNote: String? = null,
+    val quickStopFeeCentavos: Int = 0,
+    val isGift: Boolean = false,
+    val giftSenderName: String? = null,
+    val giftMessage: String? = null,
+    val sukiFreeDelivery: Boolean = false,
     val store: OrderStoreDto,
     val customer: OrderCustomerDto,
     val delivery: OrderDeliveryDto,
@@ -279,12 +413,26 @@ data class OrderDetailDto(
     val deliveryFeeCentavos: Int,
     val totalCentavos: Int,
     val payment: PaymentDto,
+    val settlement: SettlementDto? = null,
     val rider: OrderRiderDto? = null,
     val statusHistory: List<StatusHistoryDto> = emptyList(),
 )
 
 @Serializable
+data class SettlementDto(
+    val commissionBps: Int? = null,
+    val commissionCentavos: Int? = null,
+    val storePayoutCentavos: Int? = null,
+    val platformFeeCentavos: Int? = null,
+    val riderEarningCentavos: Int? = null,
+    val failureCompensated: Boolean? = null,
+)
+
+@Serializable
 data class DeclineRequest(val reason: String)
+
+@Serializable
+data class CancelOrderRequest(val reason: String? = null)
 
 // ---------------------------------------------------------------------------
 // Store (owner)
@@ -319,7 +467,13 @@ data class StoreProfileUpdate(
 data class StoreOpenUpdate(val isOpen: Boolean)
 
 @Serializable
-data class StoreTodayDto(val deliveredCount: Int, val declinedCount: Int, val deliveredSalesCentavos: Int)
+data class StoreTodayDto(
+    val deliveredCount: Int,
+    val declinedCount: Int,
+    val deliveredSalesCentavos: Int,
+    val commissionCentavos: Int = 0,
+    val netSalesCentavos: Int = deliveredSalesCentavos,
+)
 
 @Serializable
 data class StoreDashboardDto(
@@ -416,10 +570,134 @@ data class RiderProfileDto(
 )
 
 @Serializable
+data class ReleaseDeliveryRequest(val reason: String? = null)
+
+@Serializable
 data class DeliverRequest(val note: String?)
 
 @Serializable
+data class FailDeliveryRequest(val reason: String, val callAttempts: Int = 0)
+
+@Serializable
 data class CollectPaymentRequest(val amountCentavos: Int)
+
+// ---------------------------------------------------------------------------
+// Pabili (Buy-for-Me custom orders)
+// ---------------------------------------------------------------------------
+
+@Serializable
+data class PabiliDeliveryRequest(
+    val serviceAreaId: String,
+    val addressLine: String,
+    val landmark: String? = null,
+    val contactName: String,
+    val contactPhone: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+)
+
+@Serializable
+data class CreatePabiliRequest(
+    val storeName: String,
+    val storeLocation: String? = null,
+    val itemsText: String,
+    val category: String = "OTHER",
+    val substitutionPolicy: String = "CALL_ME",
+    val estimatedBudgetCentavos: Int,
+    val delivery: PabiliDeliveryRequest,
+)
+
+@Serializable
+data class PabiliAssignRequest(val riderId: String)
+
+@Serializable
+data class PabiliBoughtRequest(val actualItemsCentavos: Int, val note: String? = null)
+
+@Serializable
+data class PabiliCustomerDto(val id: String, val fullName: String, val phone: String? = null)
+
+@Serializable
+data class PabiliRiderDto(val id: String, val fullName: String? = null, val phone: String? = null)
+
+@Serializable
+data class PabiliDeliveryDto(
+    val serviceAreaId: String,
+    val barangay: String,
+    val addressLine: String,
+    val landmark: String? = null,
+    val contactName: String,
+    val contactPhone: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+)
+
+@Serializable
+data class PabiliOrderDto(
+    val id: String,
+    val requestNumber: String,
+    val status: String,
+    val statusLabel: String,
+    val storeName: String,
+    val storeLocation: String? = null,
+    val itemsText: String,
+    val category: String = "OTHER",
+    val categoryLabel: String? = null,
+    val substitutionPolicy: String = "CALL_ME",
+    val substitutionPolicyLabel: String? = null,
+    val attachmentImageUrl: String? = null,
+    val estimatedBudgetCentavos: Int,
+    val actualItemsCentavos: Int? = null,
+    val serviceFeeCentavos: Int,
+    val totalCentavos: Int,
+    val customer: PabiliCustomerDto,
+    val delivery: PabiliDeliveryDto,
+    val rider: PabiliRiderDto? = null,
+    val riderNote: String? = null,
+    val cancelReason: String? = null,
+    val createdAt: String,
+)
+
+@Serializable
+data class PeriodDto(val from: String, val to: String)
+
+@Serializable
+data class RiderEarningsSummaryDto(
+    val deliveredCount: Int = 0,
+    val failedCount: Int = 0,
+    val earningsCentavos: Int = 0,
+    val cashCollectedCentavos: Int = 0,
+)
+
+@Serializable
+data class RiderBalanceDto(
+    val riderId: String,
+    val fullName: String,
+    val collectedOrderCount: Int = 0,
+    val owedFromOrdersCentavos: Int = 0,
+    val compensatedFailedCount: Int = 0,
+    val compensationCentavos: Int = 0,
+    val remittedCentavos: Int = 0,
+    val paidOutCentavos: Int = 0,
+    val balanceCentavos: Int = 0,
+)
+
+@Serializable
+data class CashMovementDto(
+    val id: String,
+    val kind: String,
+    val amountCentavos: Int,
+    val note: String? = null,
+    val recordedByName: String,
+    val createdAt: String,
+)
+
+@Serializable
+data class RiderEarningsDto(
+    val period: PeriodDto,
+    val summary: RiderEarningsSummaryDto,
+    val balance: RiderBalanceDto,
+    val movements: List<CashMovementDto> = emptyList(),
+)
 
 // ---------------------------------------------------------------------------
 // Notifications

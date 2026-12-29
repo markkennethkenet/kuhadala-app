@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
@@ -18,6 +19,7 @@ import ph.kuhadala.app.ui.navigation.CheckoutRoute
 import ph.kuhadala.app.ui.navigation.CustomerOrderRoute
 import ph.kuhadala.app.ui.navigation.CustomerOrdersRoute
 import ph.kuhadala.app.ui.navigation.NotificationsRoute
+import ph.kuhadala.app.ui.navigation.PabiliRoute
 import ph.kuhadala.app.ui.navigation.RoleShell
 import ph.kuhadala.app.ui.navigation.ShellTab
 import ph.kuhadala.app.ui.navigation.StoreDetailRoute
@@ -43,8 +45,14 @@ fun CustomerApp(openNotifications: Boolean, onNotificationsOpened: () -> Unit) {
         onNotificationsOpened = onNotificationsOpened,
     ) {
         composable<StoresRoute> {
-            StoresScreen(onOpenStore = { nav.navigate(StoreDetailRoute(it)) }, onNotifications = toNotifications)
+            StoresScreen(
+                onOpenStore = { nav.navigate(StoreDetailRoute(it)) },
+                onOpenOrder = { nav.navigate(CustomerOrderRoute(it)) },
+                onOpenPabili = { nav.navigate(PabiliRoute) },
+                onNotifications = toNotifications,
+            )
         }
+        composable<PabiliRoute> { PabiliScreen(onBack = { nav.popBackStack() }) }
         composable<StoreDetailRoute> { entry ->
             StoreDetailScreen(
                 storeId = entry.toRoute<StoreDetailRoute>().storeId,
@@ -56,6 +64,7 @@ fun CustomerApp(openNotifications: Boolean, onNotificationsOpened: () -> Unit) {
             CartScreen(
                 onCheckout = { nav.navigate(CheckoutRoute) },
                 onBrowse = { nav.navigate(StoresRoute) { popUpTo(StoresRoute) { inclusive = false } } },
+                onOpenStore = { nav.navigate(StoreDetailRoute(it)) },
                 onNotifications = toNotifications,
             )
         }
@@ -71,9 +80,25 @@ fun CustomerApp(openNotifications: Boolean, onNotificationsOpened: () -> Unit) {
             CustomerOrdersScreen(onOpenOrder = { nav.navigate(CustomerOrderRoute(it)) }, onNotifications = toNotifications)
         }
         composable<CustomerOrderRoute> { entry ->
-            CustomerOrderDetailScreen(entry.toRoute<CustomerOrderRoute>().orderId, onBack = { nav.popBackStack() })
+            CustomerOrderDetailScreen(
+                orderId = entry.toRoute<CustomerOrderRoute>().orderId,
+                onBack = { nav.popBackStack() },
+                onOpenCart = { nav.navigate(CartRoute) { launchSingleTop = true } },
+            )
         }
-        composable<AccountRoute> { CustomerProfileScreen(onNotifications = toNotifications) }
+        composable<AccountRoute> {
+            CustomerProfileScreen(
+                onOpenOrders = {
+                    nav.navigate(CustomerOrdersRoute) {
+                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                onOpenPabili = { nav.navigate(PabiliRoute) },
+                onNotifications = toNotifications,
+            )
+        }
         composable<NotificationsRoute> {
             NotificationsScreen(onBack = { nav.popBackStack() }, onOpenOrder = { nav.navigate(CustomerOrderRoute(it)) })
         }

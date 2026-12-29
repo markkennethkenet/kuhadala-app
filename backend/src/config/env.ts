@@ -63,4 +63,24 @@ export const env = Object.freeze({
   serviceProvince: process.env.SERVICE_PROVINCE?.trim() || 'Davao de Oro',
   appTimezone: process.env.APP_TIMEZONE?.trim() || 'Asia/Manila',
   migrationsDir: path.resolve(process.cwd(), process.env.MIGRATIONS_DIR ?? 'migrations'),
+  resendApiKey: process.env.RESEND_API_KEY?.trim() || null,
+  emailFrom: process.env.EMAIL_FROM?.trim() || 'Kuhadala <onboarding@resend.dev>',
+  adminNotificationEmail: process.env.ADMIN_NOTIFICATION_EMAIL?.trim() || null,
+  paymongoSecretKey: process.env.PAYMONGO_SECRET_KEY?.trim() || null,
+  paymongoWebhookSecret: process.env.PAYMONGO_WEBHOOK_SECRET?.trim() || null,
+  publicBaseUrl: process.env.PUBLIC_BASE_URL?.trim().replace(/\/+$/, '') || null,
+  r2:
+    process.env.R2_ENDPOINT?.trim() &&
+    process.env.R2_BUCKET?.trim() &&
+    process.env.R2_ACCESS_KEY_ID?.trim() &&
+    process.env.R2_SECRET_ACCESS_KEY?.trim() &&
+    process.env.R2_PUBLIC_URL?.trim()
+      ? {
+          endpoint: process.env.R2_ENDPOINT.trim().replace(/\/+$/, ''),
+          bucket: process.env.R2_BUCKET.trim(),
+          accessKeyId: process.env.R2_ACCESS_KEY_ID.trim(),
+          secretAccessKey: process.env.R2_SECRET_ACCESS_KEY.trim(),
+          publicUrl: process.env.R2_PUBLIC_URL.trim().replace(/\/+$/, ''),
+        }
+      : null,
 });

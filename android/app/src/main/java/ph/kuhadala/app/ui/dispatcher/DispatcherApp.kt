@@ -18,12 +18,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AssignmentInd
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.SpaceDashboard
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TwoWheeler
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +33,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -62,7 +65,9 @@ import ph.kuhadala.app.ui.components.AsyncContent
 import ph.kuhadala.app.ui.components.BottomActionBar
 import ph.kuhadala.app.ui.components.CallButton
 import ph.kuhadala.app.ui.components.ConfirmDialog
+import ph.kuhadala.app.ui.components.DangerButton
 import ph.kuhadala.app.ui.components.DeliveryInfoCard
+import ph.kuhadala.app.ui.components.KTextField
 import ph.kuhadala.app.ui.components.EmptyState
 import ph.kuhadala.app.ui.components.InfoBanner
 import ph.kuhadala.app.ui.components.KScreen
@@ -85,6 +90,10 @@ import ph.kuhadala.app.ui.navigation.AccountRoute
 import ph.kuhadala.app.ui.navigation.DispatchDashboardRoute
 import ph.kuhadala.app.ui.navigation.DispatchOrderRoute
 import ph.kuhadala.app.ui.navigation.DispatchOrdersRoute
+import androidx.compose.material.icons.filled.ShoppingBag
+import ph.kuhadala.app.core.formatPeso
+import ph.kuhadala.app.data.remote.PabiliOrderDto
+import ph.kuhadala.app.ui.navigation.DispatchPabiliRoute
 import ph.kuhadala.app.ui.navigation.DispatchRidersRoute
 import ph.kuhadala.app.ui.navigation.NotificationsRoute
 import ph.kuhadala.app.ui.navigation.RoleShell
@@ -119,6 +128,7 @@ fun DispatcherApp(openNotifications: Boolean, onNotificationsOpened: () -> Unit)
         tabs = listOf(
             ShellTab(DispatchDashboardRoute, "Dashboard", Icons.Filled.SpaceDashboard),
             ShellTab(DispatchOrdersRoute(), "Orders", Icons.AutoMirrored.Filled.ReceiptLong),
+            ShellTab(DispatchPabiliRoute, "Pabili", Icons.Filled.ShoppingBag),
             ShellTab(DispatchRidersRoute, "Riders", Icons.Filled.Groups),
             ShellTab(AccountRoute, "Account", Icons.Filled.Person),
         ),
@@ -141,6 +151,7 @@ fun DispatcherApp(openNotifications: Boolean, onNotificationsOpened: () -> Unit)
         composable<DispatchOrderRoute> { entry ->
             DispatchOrderScreen(entry.toRoute<DispatchOrderRoute>().orderId, onBack = { nav.popBackStack() })
         }
+        composable<DispatchPabiliRoute> { DispatchPabiliScreen(onNotifications = toNotifications) }
         composable<DispatchRidersRoute> { DispatchRidersScreen(onOpenOrder = openOrder, onNotifications = toNotifications) }
         composable<AccountRoute> { DispatcherAccountScreen(onNotifications = toNotifications) }
         composable<NotificationsRoute> { NotificationsScreen(onBack = { nav.popBackStack() }, onOpenOrder = openOrder) }
@@ -281,17 +292,24 @@ class DispatchOrderViewModel(private val orderId: String, private val repo: Disp
         // e.g. the rider just went busy or another dispatcher assigned first: show the current picture.
         onFailure = { refreshSilently(); loadRiders() },
     )
+
+    fun cancel(reason: String) = runAction("cancel", "Order cancelled.", { repo.cancelOrder(orderId, reason) })
 }
 
 @Composable
 fun DispatchOrderScreen(orderId: String, onBack: () -> Unit) {
     val vm = appViewModel(key = orderId) { DispatchOrderViewModel(orderId, it.dispatchRepository) }
-    val finished = (vm.state as? UiState.Success)?.data?.let { it.status == "DELIVERED" && it.payment.status != "PENDING" || it.status == "DECLINED_BY_STORE" } ?: false
+    val finished = (vm.state as? UiState.Success)?.data?.let {
+        it.status == "DELIVERED" && it.payment.status != "PENDING" ||
+            it.status == "DECLINED_BY_STORE" || it.status == "CANCELLED" || it.status == "FAILED_DELIVERY"
+    } ?: false
     LiveRefresh(pollMillis = if (finished) null else 15_000, onRefresh = vm::refreshSilently)
     val order = (vm.state as? UiState.Success)?.data
     var showSheet by remember { mutableStateOf(false) }
+    var showCancel by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<DispatchRiderDto?>(null) }
     val reassign = order?.status == "RIDER_ASSIGNED"
+    val cancellable = order?.status in setOf("PENDING_STORE_CONFIRMATION", "PREPARING", "READY_FOR_PICKUP", "RIDER_ASSIGNED")
 
     KScreen(
         title = order?.orderNumber ?: "Order",
@@ -299,14 +317,18 @@ fun DispatchOrderScreen(orderId: String, onBack: () -> Unit) {
         message = vm.message,
         onMessageShown = { vm.message = null },
         bottomBar = {
-            when (order?.status) {
-                "READY_FOR_PICKUP" -> BottomActionBar {
-                    PrimaryButton("Assign rider", { vm.loadRiders(); showSheet = true }, icon = Icons.Filled.AssignmentInd, loading = vm.busyAction == "assign")
+            if (cancellable) {
+                val busy = vm.busyAction != null
+                BottomActionBar {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        when (order?.status) {
+                            "READY_FOR_PICKUP" -> PrimaryButton("Assign rider", { vm.loadRiders(); showSheet = true }, icon = Icons.Filled.AssignmentInd, loading = vm.busyAction == "assign", enabled = !busy)
+                            "RIDER_ASSIGNED" -> SecondaryButton("Change rider", { vm.loadRiders(); showSheet = true }, icon = Icons.Filled.SwapHoriz, loading = vm.busyAction == "assign", enabled = !busy)
+                            else -> Unit
+                        }
+                        DangerButton("Cancel order", { showCancel = true }, icon = Icons.Filled.Cancel, loading = vm.busyAction == "cancel", enabled = !busy)
+                    }
                 }
-                "RIDER_ASSIGNED" -> BottomActionBar {
-                    SecondaryButton("Change rider", { vm.loadRiders(); showSheet = true }, icon = Icons.Filled.SwapHoriz, loading = vm.busyAction == "assign")
-                }
-                else -> Unit
             }
         },
     ) {
@@ -358,6 +380,24 @@ fun DispatchOrderScreen(orderId: String, onBack: () -> Unit) {
             onDismiss = { pending = null },
         )
     }
+    if (showCancel) {
+        var reason by remember { mutableStateOf("") }
+        val valid = reason.trim().length >= 3
+        AlertDialog(
+            onDismissRequest = { showCancel = false },
+            title = { Text("Cancel this order?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Text("Reserved stock will be restored and the customer, store, and assigned rider (if any) will be notified.")
+                    KTextField(reason, { reason = it.take(300) }, "Reason *", supportingText = "e.g. Customer called to cancel")
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = valid, onClick = { showCancel = false; vm.cancel(reason.trim()) }) { Text("Cancel order") }
+            },
+            dismissButton = { TextButton(onClick = { showCancel = false }) { Text("Keep order") } },
+        )
+    }
 }
 
 @Composable
@@ -406,7 +446,7 @@ private fun RiderRow(r: DispatchRiderDto, enabled: Boolean, onClick: () -> Unit)
                     color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    listOfNotNull(r.vehicleType, r.plateNumber, "${r.completedToday} done today").joinToString(" · "),
+                    listOfNotNull(r.vehicleType, r.plateNumber, "${r.completedToday} done today").joinToString(", "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -420,7 +460,7 @@ private fun RiderRow(r: DispatchRiderDto, enabled: Boolean, onClick: () -> Unit)
 private fun RiderStatePill(r: DispatchRiderDto) {
     when {
         r.availability != "AVAILABLE" -> Pill("Off duty", StatusPalette.neutral)
-        r.isBusy -> Pill("On delivery" + (r.activeOrder?.orderNumber?.let { " · $it" } ?: ""), StatusPalette.assigned)
+        r.isBusy -> Pill("On delivery" + (r.activeOrder?.orderNumber?.let { ", $it" } ?: ""), StatusPalette.assigned)
         else -> Pill("Free", StatusPalette.delivered)
     }
 }
@@ -461,7 +501,7 @@ fun DispatchRidersScreen(onOpenOrder: (String) -> Unit, onNotifications: () -> U
                                 Column(Modifier.weight(1f)) {
                                     Text(r.fullName, style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        listOfNotNull(r.vehicleType, r.plateNumber).joinToString(" · "),
+                                        listOfNotNull(r.vehicleType, r.plateNumber).joinToString(", "),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -514,6 +554,127 @@ fun DispatcherAccountScreen(onNotifications: () -> Unit) {
     KScreen(title = "Account", onNotifications = onNotifications, message = message, onMessageShown = { message = null }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             AccountSection(onMessage = { message = it })
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Pabili dispatch queue (assign riders to Buy-for-Me requests from phone)
+// ---------------------------------------------------------------------------
+
+data class DispatchPabiliData(val requests: List<PabiliOrderDto>, val riders: List<DispatchRiderDto>)
+
+class DispatchPabiliViewModel(private val repo: DispatchRepository) : LoadViewModel<DispatchPabiliData>({
+    repo.pabiliOrders("active").mapCatching { list ->
+        DispatchPabiliData(list, repo.riders().getOrThrow())
+    }
+}) {
+    var assigningId by mutableStateOf<String?>(null)
+        private set
+
+    fun assign(pabiliId: String, riderId: String) {
+        assigningId = pabiliId
+        viewModelScope.launch {
+            repo.assignPabili(pabiliId, riderId)
+                .onSuccess {
+                    message = UserMessage("Rider assigned to ${it.requestNumber}.")
+                    refreshSilently()
+                }
+                .onFailure { message = UserMessage(it.userMessage, isError = true) }
+            assigningId = null
+        }
+    }
+}
+
+@Composable
+private fun DispatchPabiliScreen(onNotifications: () -> Unit) {
+    val vm = appViewModel { DispatchPabiliViewModel(it.dispatchRepository) }
+    LiveRefresh(pollMillis = 12_000, onRefresh = vm::refreshSilently)
+    var pickingFor by remember { mutableStateOf<PabiliOrderDto?>(null) }
+
+    KScreen(
+        title = "Pabili dispatch",
+        subtitle = "Buy-for-Me requests from unpartnered stores",
+        onNotifications = onNotifications,
+        message = vm.message,
+        onMessageShown = { vm.message = null },
+    ) {
+        AsyncContent(vm.state, onRetry = vm::load, onRefresh = vm::refresh) { data ->
+            if (data.requests.isEmpty()) {
+                EmptyState(
+                    Icons.Filled.ShoppingBag,
+                    "No active Pabili requests",
+                    "Customer Buy-for-Me requests will appear here for rider assignment.",
+                )
+            } else {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(Spacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                ) {
+                    items(data.requests, key = { it.id }) { req ->
+                        SectionCard {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("${req.requestNumber} · ${req.storeName}", style = MaterialTheme.typography.titleMedium)
+                                    req.storeLocation?.takeIf { it.isNotBlank() }?.let {
+                                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                Pill(req.status.replace('_', ' '), StatusPalette.pending)
+                            }
+                            Spacer(Modifier.height(Spacing.xs))
+                            Text(req.itemsText, style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.height(Spacing.xs))
+                            Text(
+                                "Budget: ${formatPeso(req.estimatedBudgetCentavos)} · Fee: ${formatPeso(req.serviceFeeCentavos)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                "Deliver to: ${req.delivery.addressLine} (${req.delivery.contactName})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            req.rider?.fullName?.let {
+                                Spacer(Modifier.height(4.dp))
+                                Text("Assigned rider: $it", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            }
+                            if (req.status == "PENDING_DISPATCH" || req.status == "RIDER_ASSIGNED") {
+                                Spacer(Modifier.height(Spacing.sm))
+                                PrimaryButton(
+                                    text = if (req.rider == null) "Assign rider" else "Reassign rider",
+                                    onClick = { pickingFor = req },
+                                    loading = vm.assigningId == req.id,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            pickingFor?.let { target ->
+                val available = data.riders.filter { it.availability == "AVAILABLE" }
+                AlertDialog(
+                    onDismissRequest = { pickingFor = null },
+                    title = { Text("Assign rider to ${target.requestNumber}") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                            if (available.isEmpty()) {
+                                Text("No riders are currently marked Available. You can still pick from all riders below.", style = MaterialTheme.typography.bodySmall)
+                            }
+                            (if (available.isNotEmpty()) available else data.riders).forEach { r ->
+                                SecondaryButton("${r.fullName} (${r.availability})", onClick = {
+                                    pickingFor = null
+                                    vm.assign(target.id, r.id)
+                                })
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = { TextButton(onClick = { pickingFor = null }) { Text("Cancel") } },
+                )
+            }
         }
     }
 }

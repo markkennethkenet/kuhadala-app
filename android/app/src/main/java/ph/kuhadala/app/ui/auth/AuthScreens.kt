@@ -1,6 +1,16 @@
 package ph.kuhadala.app.ui.auth
 
+import android.content.Intent
+import android.net.Uri
+import ph.kuhadala.app.BuildConfig
+import ph.kuhadala.app.ui.components.LightStatusBarIcons
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import ph.kuhadala.app.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -108,6 +119,7 @@ class AuthViewModel(private val auth: AuthRepository) : ViewModel() {
     }
 }
 
+/** Warm cream welcome header with brand logo and crisp white form card. */
 @Composable
 private fun AuthFrame(title: String, subtitle: String, content: @Composable () -> Unit) {
     Column(
@@ -115,33 +127,66 @@ private fun AuthFrame(title: String, subtitle: String, content: @Composable () -
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
-            .statusBarsPadding()
-            .imePadding()
-            .padding(horizontal = Spacing.xl, vertical = Spacing.xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .imePadding(),
     ) {
-        Spacer(Modifier.height(Spacing.xl))
-        Box(
-            Modifier.size(72.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(22.dp)),
-            contentAlignment = Alignment.Center,
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(start = Spacing.xl, end = Spacing.xl, top = Spacing.xl, bottom = Spacing.xl),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(Icons.Filled.ShoppingBag, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(38.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.kuhadala_logo),
+                    contentDescription = "Kuhadala",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(14.dp)),
+                )
+                Text("Kuhadala", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
+            }
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                "Fast. Local. Monkayo.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(Spacing.md))
+            Text(
+                "Your Cravings & Errands,\nOur Priority",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                textAlign = TextAlign.Center,
+            )
         }
-        Spacer(Modifier.height(Spacing.lg))
-        Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(Spacing.xs))
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(Spacing.xl))
-        Column(Modifier.widthIn(max = 440.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            content()
+        Column(
+            Modifier
+                .offset(y = 0.dp)
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .padding(start = Spacing.xl, end = Spacing.xl, top = Spacing.xl, bottom = Spacing.lg),
+        ) {
+            Text(title, style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.height(Spacing.xs))
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(Spacing.xl))
+            Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                content()
+            }
         }
     }
 }
 
 @Composable
-fun LoginScreen(onCreateAccount: () -> Unit) {
+fun LoginScreen(onCreateAccount: () -> Unit, onForgotPassword: () -> Unit) {
     val vm = appViewModel { AuthViewModel(it.authRepository) }
-    AuthFrame("Kuhadala", "Order from local stores in Poblacion, Monkayo. Delivered by local riders.") {
+    val context = LocalContext.current
+    AuthFrame("Log in", "Use the email and password of your Kuhadala account.") {
         vm.error?.let { InfoBanner(it, Icons.Filled.ErrorOutline, containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer) }
         KTextField(
             vm.email, { vm.email = it }, "Email",
@@ -152,13 +197,26 @@ fun LoginScreen(onCreateAccount: () -> Unit) {
             leadingIcon = Icons.Filled.Lock, isPassword = true, imeAction = ImeAction.Done, onImeAction = vm::login,
             error = vm.fieldErrors["password"],
         )
-        Spacer(Modifier.height(Spacing.sm))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            LinkButton("Forgot password?", onClick = {
+                vm.clearMessages()
+                onForgotPassword()
+            })
+        }
+        Spacer(Modifier.height(Spacing.xs))
         PrimaryButton("Log in", vm::login, loading = vm.submitting)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Text("New to Kuhadala?", style = MaterialTheme.typography.bodyMedium)
             LinkButton("Create an account", onClick = {
                 vm.clearMessages()
                 onCreateAccount()
+            })
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Text("Own a local store?", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LinkButton("Apply as a partner", onClick = {
+                val url = BuildConfig.API_BASE_URL.trimEnd('/') + "/partner"
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             })
         }
         Text(
@@ -196,6 +254,90 @@ fun RegisterScreen(onBackToLogin: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Text("Already have an account?", style = MaterialTheme.typography.bodyMedium)
             LinkButton("Log in", onBackToLogin)
+        }
+    }
+}
+
+class ForgotPasswordViewModel(private val auth: AuthRepository) : ViewModel() {
+    var email by mutableStateOf("")
+    var code by mutableStateOf("")
+    var newPassword by mutableStateOf("")
+    var codeSent by mutableStateOf(false)
+    var done by mutableStateOf(false)
+    var busy by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    fun sendCode() {
+        if (!isValidEmail(email)) {
+            error = "Enter a valid email address"
+            return
+        }
+        error = null
+        busy = true
+        viewModelScope.launch {
+            auth.forgotPassword(email)
+                .onSuccess { codeSent = true }
+                .onFailure { error = it.userMessage }
+            busy = false
+        }
+    }
+
+    fun reset() {
+        if (code.trim().length != 6) {
+            error = "Enter the 6-digit code sent to your email"
+            return
+        }
+        if (newPassword.length < 8 || !newPassword.any(Char::isLetter) || !newPassword.any(Char::isDigit)) {
+            error = "Password must be at least 8 characters with letters and numbers"
+            return
+        }
+        error = null
+        busy = true
+        viewModelScope.launch {
+            auth.resetPassword(email, code, newPassword)
+                .onSuccess { done = true }
+                .onFailure { error = it.userMessage }
+            busy = false
+        }
+    }
+}
+
+@Composable
+fun ForgotPasswordScreen(onBackToLogin: () -> Unit) {
+    val vm = appViewModel { ForgotPasswordViewModel(it.authRepository) }
+    AuthFrame(
+        title = "Reset password",
+        subtitle = if (vm.codeSent) "Enter the 6-digit code emailed to you and choose a new password." else "We'll send a 6-digit reset code to your email.",
+    ) {
+        vm.error?.let {
+            InfoBanner(it, Icons.Filled.ErrorOutline, containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)
+        }
+        if (vm.done) {
+            InfoBanner("Your password has been updated. You can now log in with your new password.", Icons.Filled.Lock)
+            Spacer(Modifier.height(Spacing.sm))
+            PrimaryButton("Back to log in", onBackToLogin)
+        } else if (!vm.codeSent) {
+            KTextField(vm.email, { vm.email = it }, "Email", leadingIcon = Icons.Filled.Email, keyboardType = KeyboardType.Email)
+            Spacer(Modifier.height(Spacing.sm))
+            PrimaryButton("Send reset code", vm::sendCode, loading = vm.busy)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                LinkButton("Back to log in", onBackToLogin)
+            }
+        } else {
+            KTextField(vm.code, { vm.code = it.filter(Char::isDigit).take(6) }, "6-digit code", keyboardType = KeyboardType.Number)
+            KTextField(
+                vm.newPassword, { vm.newPassword = it }, "New password",
+                leadingIcon = Icons.Filled.Lock, isPassword = true,
+                supportingText = "At least 8 characters with letters and numbers",
+            )
+            Spacer(Modifier.height(Spacing.sm))
+            PrimaryButton("Update password", vm::reset, loading = vm.busy)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                LinkButton("Send a new code", vm::sendCode)
+                LinkButton("Back to log in", onBackToLogin)
+            }
         }
     }
 }

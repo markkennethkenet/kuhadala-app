@@ -7,8 +7,8 @@
     </style>
 
     <style name="Theme.Kuhadala.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/kuhadala_green</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenBackground">@color/kuhadala_orange</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground_img</item>
         <item name="postSplashScreenTheme">@style/Theme.Kuhadala</item>
     </style>
 </resources>

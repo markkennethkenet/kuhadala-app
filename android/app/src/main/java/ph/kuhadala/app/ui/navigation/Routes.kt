@@ -5,8 +5,10 @@ import kotlinx.serialization.Serializable
 // Type-safe navigation routes.
 
 // Auth
+@Serializable object AuthWelcomeRoute
 @Serializable object LoginRoute
 @Serializable object RegisterRoute
+@Serializable object ForgotPasswordRoute
 
 // Shared
 @Serializable object NotificationsRoute
@@ -19,6 +21,7 @@ import kotlinx.serialization.Serializable
 @Serializable object CheckoutRoute
 @Serializable object CustomerOrdersRoute
 @Serializable data class CustomerOrderRoute(val orderId: String)
+@Serializable object PabiliRoute
 
 // Store owner
 @Serializable object StoreDashboardRoute
@@ -31,6 +34,7 @@ import kotlinx.serialization.Serializable
 
 // Rider
 @Serializable object RiderActiveRoute
+@Serializable object RiderEarningsRoute
 @Serializable object RiderHistoryRoute
 @Serializable data class RiderDeliveryRoute(val orderId: String)
 @Serializable object RiderProfileRoute
@@ -39,4 +43,5 @@ import kotlinx.serialization.Serializable
 @Serializable object DispatchDashboardRoute
 @Serializable data class DispatchOrdersRoute(val filter: String = "READY")
 @Serializable data class DispatchOrderRoute(val orderId: String)
+@Serializable object DispatchPabiliRoute
 @Serializable object DispatchRidersRoute

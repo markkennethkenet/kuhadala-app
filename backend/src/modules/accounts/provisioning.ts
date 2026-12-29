@@ -1,12 +1,13 @@
+import crypto from 'node:crypto';
 import type { Tx } from '../../db/pool.js';
 import { hashPassword } from '../auth/auth.service.js';
 
 /**
- * Creates store, rider and dispatcher accounts. These roles cannot self-register;
- * operators create them with `npm run provision` (and the dev seed uses this too).
+ * Creates store, rider, dispatcher and admin accounts. These roles cannot self-register;
+ * operators create them with `npm run provision` or the admin panel (and the dev seed uses this too).
  */
 export type StaffAccountInput =
-  | (BaseAccount & { role: 'DISPATCHER' })
+  | (BaseAccount & { role: 'DISPATCHER' | 'ADMIN' })
   | (BaseAccount & {
       role: 'STORE';
       store: {
@@ -17,6 +18,9 @@ export type StaffAccountInput =
         contactPhone?: string | null;
         operatingHours?: string | null;
         isOpen?: boolean;
+        commissionBps?: number | null;
+        minOrderCentavos?: number | null;
+        commissionFreeUntil?: string | null;
       };
     })
   | (BaseAccount & {
@@ -41,8 +45,17 @@ export async function createStaffAccount(tx: Tx, input: StaffAccountInput): Prom
   if (input.role === 'STORE') {
     const s = input.store;
     const store = await tx.query<{ id: string }>(
-      `INSERT INTO stores (owner_user_id, service_area_id, name, is_open) VALUES ($1, $2, $3, $4) RETURNING id`,
-      [userId, s.serviceAreaId, s.name, s.isOpen ?? false],
+      `INSERT INTO stores (owner_user_id, service_area_id, name, is_open, commission_bps, min_order_centavos, commission_free_until)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [
+        userId,
+        s.serviceAreaId,
+        s.name,
+        s.isOpen ?? false,
+        s.commissionBps ?? null,
+        s.minOrderCentavos ?? null,
+        s.commissionFreeUntil ?? null,
+      ],
     );
     const storeId = store.rows[0]!.id;
     await tx.query(
@@ -62,4 +75,9 @@ export async function createStaffAccount(tx: Tx, input: StaffAccountInput): Prom
     ]);
   }
   return { userId };
+}
+
+/** 12 url-safe characters plus a digit, so it always satisfies the password policy. */
+export function temporaryPassword(): string {
+  return crypto.randomBytes(9).toString('base64url') + crypto.randomInt(10);
 }

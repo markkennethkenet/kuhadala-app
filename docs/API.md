@@ -158,9 +158,37 @@ Assignment errors (`409` unless noted):
 | POST | `/rider/deliveries/:orderId/acknowledge` | Accept the assignment (safe to repeat). |
 | POST | `/rider/deliveries/:orderId/pickup` | Rider assigned → On the way. |
 | POST | `/rider/deliveries/:orderId/deliver` | `{ note? }`. On the way → Delivered. |
+| POST | `/rider/deliveries/:orderId/fail` | `{ reason, callAttempts? }`. On the way → Delivery failed (voids COD payment, counts as a customer strike, compensates rider if enabled). |
 | POST | `/rider/deliveries/:orderId/collect-payment` | `{ amountCentavos }`, which must equal the order total (`400 AMOUNT_MISMATCH`). Only after delivery (`409 NOT_DELIVERED`), only once (`409 PAYMENT_ALREADY_COLLECTED`). |
+| GET | `/rider/earnings?from=&to=` | Period summary (`YYYY-MM-DD`, defaults to today), current cash balance owed to Kuhadala, and recent remittances/payouts. |
 
 `409 ASSIGNMENT_NOT_ACTIVE` means the delivery was reassigned or already completed.
+
+## Partner applications (public)
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/partners/apply` | `{ storeName, ownerName, email, phone, serviceAreaId?, addressLine, description?, message? }`. Rate limited. Notifies admins in-app and via email (`ADMIN_NOTIFICATION_EMAIL`). |
+
+## Admin (role ADMIN)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/admin/dashboard` | Today's revenue, commission, platform fees, active orders, stores, riders, pending partner requests, and total cash owed by riders. |
+| GET / PATCH | `/admin/settings` | Read or update default commission bps, minimum order, platform delivery cut, new-customer COD limit, max failed deliveries, and failed delivery compensation. |
+| GET / POST / PATCH | `/admin/service-areas` (`/:id`) | Manage deliverable barangays and flat delivery fees. |
+| GET / POST / PATCH | `/admin/stores` (`/:id`) | List, create (returns temporary password), edit, suspend/activate stores, and set per-store commission, minimum order, or promo dates. |
+| GET / POST / PATCH | `/admin/users` (`/:id`) | List users (`?role=`), create riders/dispatchers/admins, disable/enable accounts, reset passwords, or clear customer COD strikes (`clearStrikes: true`). |
+| GET | `/admin/partner-applications` | List partner applications (`?status=`). |
+| POST | `/admin/partner-applications/:id/approve` | Creates the store and owner account, emails credentials if configured, returns temporary password. |
+| POST | `/admin/partner-applications/:id/reject` | `{ reviewNote }`. Marks rejected and emails the applicant if configured. |
+| GET / POST | `/admin/orders`, `/admin/orders/:id/cancel` | View all orders with full settlement split, or cancel an order before pickup. |
+| GET / POST | `/admin/riders/cash`, `/admin/riders/:id/cash` | View rider balances and record `REMITTANCE` (rider → Kuhadala) or `PAYOUT` (Kuhadala → rider). |
+| GET | `/admin/reports/summary?from=&to=` | Financial totals plus per-store and per-rider breakdowns. |
+
+Additional cancellation endpoints:
+- `POST /customer/orders/:id/cancel` — customer cancels while still `PENDING_STORE_CONFIRMATION`.
+- `POST /dispatch/orders/:id/cancel` — dispatcher cancels before pickup (`{ reason }`).
 
 ## Notifications (any role, own only)
 

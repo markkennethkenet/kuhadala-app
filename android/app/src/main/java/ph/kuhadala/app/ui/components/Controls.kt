@@ -1,7 +1,10 @@
 package ph.kuhadala.app.ui.components
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,7 +14,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -25,6 +31,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,7 +53,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
-private val ButtonHeight = 52.dp
+private val ButtonHeight = 54.dp
 
 @Composable
 fun PrimaryButton(
@@ -61,12 +69,30 @@ fun PrimaryButton(
         onClick = onClick,
         enabled = enabled && !loading,
         modifier = modifier.fillMaxWidth().height(ButtonHeight),
-        shape = MaterialTheme.shapes.medium,
+        shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = containerColor),
     ) {
         ButtonContent(text, loading, icon)
     }
 }
+
+@Composable
+fun DangerButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    icon: ImageVector? = null,
+) = PrimaryButton(
+    text = text,
+    onClick = onClick,
+    modifier = modifier,
+    enabled = enabled,
+    loading = loading,
+    icon = icon,
+    containerColor = MaterialTheme.colorScheme.error,
+)
 
 @Composable
 fun SecondaryButton(
@@ -82,8 +108,9 @@ fun SecondaryButton(
         onClick = onClick,
         enabled = enabled && !loading,
         modifier = modifier.fillMaxWidth().height(ButtonHeight),
-        shape = MaterialTheme.shapes.medium,
+        shape = CircleShape,
         colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor),
+        border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         ButtonContent(text, loading, icon)
     }
@@ -151,6 +178,7 @@ fun KTextField(
         enabled = enabled,
         prefix = prefix?.let { { Text(it) } },
         shape = MaterialTheme.shapes.medium,
+        colors = fieldColors(),
     )
 }
 
@@ -179,6 +207,7 @@ fun <T> SelectField(
             supportingText = error?.let { { Text(it) } },
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.medium,
+            colors = fieldColors(),
         )
         // Transparent overlay so the whole field opens the menu.
         Box(
@@ -198,37 +227,87 @@ fun <T> SelectField(
 }
 
 @Composable
+fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+)
+
+/** Compact pill: minus, count, plus. */
+@Composable
 fun QuantityStepper(
     quantity: Int,
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
     modifier: Modifier = Modifier,
     canIncrease: Boolean = true,
+    name: String? = null,
 ) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton(
-            onClick = onDecrease,
-            modifier = Modifier.size(40.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-            shape = MaterialTheme.shapes.small,
-        ) { Text("−", style = MaterialTheme.typography.titleMedium) }
-        Text(
-            quantity.toString(),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.width(40.dp).semantics { contentDescription = "Quantity $quantity" },
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-        OutlinedButton(
-            onClick = onIncrease,
-            enabled = canIncrease,
-            modifier = Modifier.size(40.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-            shape = MaterialTheme.shapes.small,
-        ) { Text("+", style = MaterialTheme.typography.titleMedium) }
+    Surface(modifier, shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.primary) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onDecrease, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    if (quantity <= 1) Icons.Outlined.Delete else Icons.Filled.Remove,
+                    contentDescription = if (quantity <= 1) "Remove${name?.let { " $it" }.orEmpty()}" else "One less",
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                quantity.toString(),
+                style = MaterialTheme.typography.titleMedium.merge(ph.kuhadala.app.ui.theme.MoneyStyle),
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.width(24.dp).semantics { contentDescription = "Quantity $quantity" },
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            IconButton(onClick = onIncrease, enabled = canIncrease, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Filled.Add, contentDescription = "One more", modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+/** Round brand-colored add button, placed on a dish photo. */
+@Composable
+fun AddButton(onClick: () -> Unit, contentDescription: String, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.size(40.dp),
+        shape = CircleShape,
+        color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+        shadowElevation = if (enabled) 3.dp else 0.dp,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Add, contentDescription = contentDescription, modifier = Modifier.size(22.dp))
+        }
     }
 }
 
 @Composable
 fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     TextButton(onClick = onClick, modifier = modifier) { Text(text, style = MaterialTheme.typography.labelLarge) }
+}
+
+/** Pill-shaped tabs for switching between a few views of one list. */
+@Composable
+fun PillTabs(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Surface(modifier.fillMaxWidth(), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Row(Modifier.padding(4.dp)) {
+            options.forEachIndexed { i, label ->
+                val isSelected = i == selected
+                Surface(
+                    onClick = { onSelect(i) },
+                    modifier = Modifier.weight(1f).height(42.dp).semantics { this.selected = isSelected },
+                    shape = CircleShape,
+                    color = if (isSelected) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent,
+                    contentColor = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    shadowElevation = if (isSelected) 1.dp else 0.dp,
+                ) {
+                    Box(contentAlignment = Alignment.Center) { Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
+                }
+            }
+        }
+    }
 }

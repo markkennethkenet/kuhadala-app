@@ -10,6 +10,8 @@ export const ORDER_STATUSES = [
   'ON_THE_WAY',
   'DELIVERED',
   'DECLINED_BY_STORE',
+  'CANCELLED',
+  'FAILED_DELIVERY',
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
@@ -20,26 +22,37 @@ export const ACTIVE_STATUSES: OrderStatus[] = [
   'RIDER_ASSIGNED',
   'ON_THE_WAY',
 ];
-export const FINAL_STATUSES: OrderStatus[] = ['DELIVERED', 'DECLINED_BY_STORE'];
+export const FINAL_STATUSES: OrderStatus[] = ['DELIVERED', 'DECLINED_BY_STORE', 'CANCELLED', 'FAILED_DELIVERY'];
+
+/** Statuses from which an order can still be cancelled (before the rider picks it up). */
+export const CANCELLABLE_STATUSES: OrderStatus[] = ['PENDING_STORE_CONFIRMATION', 'PREPARING', 'READY_FOR_PICKUP', 'RIDER_ASSIGNED'];
 
 /**
  * The single source of truth for the order lifecycle: which status may follow
- * which, and which role is allowed to make that change.
+ * which, and which roles are allowed to make that change.
  *
  *   PENDING_STORE_CONFIRMATION --store--> PREPARING --store--> READY_FOR_PICKUP
  *        |                                                         |
  *        +--store--> DECLINED_BY_STORE                       dispatcher
  *                                                                  v
  *                    DELIVERED <--rider-- ON_THE_WAY <--rider-- RIDER_ASSIGNED
+ *                                             |
+ *                                             +--rider--> FAILED_DELIVERY
+ *
+ *   CANCELLED: by the customer while the store has not accepted yet, and by a
+ *   dispatcher or admin at any point before pickup.
  */
-const TRANSITIONS: Record<OrderStatus, Partial<Record<OrderStatus, Role>>> = {
-  PENDING_STORE_CONFIRMATION: { PREPARING: 'STORE', DECLINED_BY_STORE: 'STORE' },
-  PREPARING: { READY_FOR_PICKUP: 'STORE' },
-  READY_FOR_PICKUP: { RIDER_ASSIGNED: 'DISPATCHER' },
-  RIDER_ASSIGNED: { ON_THE_WAY: 'RIDER' },
-  ON_THE_WAY: { DELIVERED: 'RIDER' },
+const STAFF_CANCEL: Role[] = ['DISPATCHER', 'ADMIN'];
+const TRANSITIONS: Record<OrderStatus, Partial<Record<OrderStatus, Role[]>>> = {
+  PENDING_STORE_CONFIRMATION: { PREPARING: ['STORE'], DECLINED_BY_STORE: ['STORE'], CANCELLED: ['CUSTOMER', ...STAFF_CANCEL] },
+  PREPARING: { READY_FOR_PICKUP: ['STORE'], CANCELLED: STAFF_CANCEL },
+  READY_FOR_PICKUP: { RIDER_ASSIGNED: ['DISPATCHER', 'RIDER'], CANCELLED: STAFF_CANCEL },
+  RIDER_ASSIGNED: { ON_THE_WAY: ['RIDER'], READY_FOR_PICKUP: ['RIDER'], CANCELLED: STAFF_CANCEL },
+  ON_THE_WAY: { DELIVERED: ['RIDER'], FAILED_DELIVERY: ['RIDER'] },
   DELIVERED: {},
   DECLINED_BY_STORE: {},
+  CANCELLED: {},
+  FAILED_DELIVERY: {},
 };
 
 const STATUS_LABELS: Record<OrderStatus, string> = {
@@ -50,12 +63,14 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
   ON_THE_WAY: 'On the way',
   DELIVERED: 'Delivered',
   DECLINED_BY_STORE: 'Declined by store',
+  CANCELLED: 'Cancelled',
+  FAILED_DELIVERY: 'Delivery failed',
 };
 
 export const statusLabel = (s: OrderStatus) => STATUS_LABELS[s];
 
 export function canTransition(from: OrderStatus, to: OrderStatus, role: Role): boolean {
-  return TRANSITIONS[from][to] === role;
+  return TRANSITIONS[from][to]?.includes(role) ?? false;
 }
 
 export function assertTransition(from: OrderStatus, to: OrderStatus, role: Role): void {
@@ -74,6 +89,8 @@ const STATUS_TIMESTAMP: Partial<Record<OrderStatus, string>> = {
   READY_FOR_PICKUP: 'ready_at',
   DELIVERED: 'delivered_at',
   DECLINED_BY_STORE: 'declined_at',
+  CANCELLED: 'cancelled_at',
+  FAILED_DELIVERY: 'failed_at',
 };
 
 export interface LockedOrder {
@@ -84,6 +101,7 @@ export interface LockedOrder {
   store_id: string;
   store_owner_id: string;
   total_centavos: number;
+  rider_earning_centavos: number;
 }
 
 /**
@@ -98,7 +116,8 @@ export async function lockOrder(tx: Tx, orderId: string, scope: { storeId?: stri
     where += ' AND o.store_id = $2';
   }
   const { rows } = await tx.query<LockedOrder>(
-    `SELECT o.id, o.order_number, o.status, o.customer_id, o.store_id, s.owner_user_id AS store_owner_id, o.total_centavos
+    `SELECT o.id, o.order_number, o.status, o.customer_id, o.store_id, s.owner_user_id AS store_owner_id, o.total_centavos,
+            o.rider_earning_centavos
        FROM orders o JOIN stores s ON s.id = o.store_id
       WHERE ${where}
       FOR UPDATE OF o`,
@@ -123,7 +142,7 @@ export async function applyTransition(
   order: LockedOrder,
   to: OrderStatus,
   actor: Actor,
-  opts: { note?: string | null; declineReason?: string } = {},
+  opts: { note?: string | null; declineReason?: string; cancelReason?: string; failureReason?: string } = {},
 ): Promise<void> {
   assertTransition(order.status, to, actor.role);
 
@@ -135,6 +154,14 @@ export async function applyTransition(
     params.push(opts.declineReason);
     sets.push(`decline_reason = $${params.length}`);
   }
+  if (to === 'CANCELLED') {
+    params.push(opts.cancelReason);
+    sets.push(`cancel_reason = $${params.length}`);
+  }
+  if (to === 'FAILED_DELIVERY') {
+    params.push(opts.failureReason);
+    sets.push(`failure_reason = $${params.length}`);
+  }
 
   const { rowCount } = await tx.query(`UPDATE orders SET ${sets.join(', ')} WHERE id = $1 AND status = $3`, params);
   if (rowCount !== 1) {
@@ -142,7 +169,14 @@ export async function applyTransition(
     throw conflict('ORDER_CHANGED', 'This order was updated by someone else. Refresh and try again.');
   }
 
-  await recordHistory(tx, order.id, order.status, to, actor, opts.note ?? opts.declineReason ?? null);
+  await recordHistory(
+    tx,
+    order.id,
+    order.status,
+    to,
+    actor,
+    opts.note ?? opts.declineReason ?? opts.cancelReason ?? opts.failureReason ?? null,
+  );
   order.status = to;
 }
 

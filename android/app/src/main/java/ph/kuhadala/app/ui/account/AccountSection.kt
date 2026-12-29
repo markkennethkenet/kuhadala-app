@@ -1,10 +1,13 @@
 package ph.kuhadala.app.ui.account
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
@@ -12,14 +15,17 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import ph.kuhadala.app.data.remote.AppConfigDto
 import ph.kuhadala.app.data.remote.userMessage
 import ph.kuhadala.app.ui.common.LocalAppContainer
 import ph.kuhadala.app.ui.common.UserMessage
@@ -38,8 +44,39 @@ fun AccountSection(onMessage: (UserMessage) -> Unit) {
     val state by auth.state.collectAsStateWithLifecycle()
     val session = (state as? ph.kuhadala.app.data.repository.SessionState.LoggedIn)?.session
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var confirmLogout by remember { mutableStateOf(false) }
     var changePassword by remember { mutableStateOf(false) }
+    var config by remember { mutableStateOf<AppConfigDto?>(null) }
+
+    LaunchedEffect(Unit) {
+        auth.appConfig().onSuccess { config = it }
+    }
+
+    SectionCard(title = "Kuhadala support") {
+        val phone = config?.supportPhone
+        val fb = config?.supportFacebookUrl
+        if (phone.isNullOrBlank() && fb.isNullOrBlank()) {
+            Text(
+                "Need help with an order, cancellation, or your account? Reach out to the Kuhadala team in Poblacion, Monkayo.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                if (!phone.isNullOrBlank()) {
+                    SecondaryButton("Call support ($phone)", {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) }
+                    }, icon = Icons.Filled.Phone)
+                }
+                if (!fb.isNullOrBlank()) {
+                    SecondaryButton("Message on Facebook", {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fb))) }
+                    }, icon = Icons.Filled.Forum)
+                }
+            }
+        }
+    }
 
     SectionCard(title = "Account") {
         session?.user?.let { user ->

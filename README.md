@@ -13,14 +13,16 @@ Customer orders → Store confirms → Store prepares → Ready for pickup
 | Part | Stack | Folder |
 |---|---|---|
 | Android app (all four roles) | Kotlin, Jetpack Compose, Material 3, MVVM, Navigation Compose, Retrofit, Coroutines/Flow | [`android/`](android) |
-| REST API | Node.js 22, Express 5, TypeScript, JWT auth with role checks | [`backend/`](backend) |
+| REST API & Admin web panel | Node.js 22, Express 5, TypeScript, JWT auth, built-in `/admin` panel & `/partner` form | [`backend/`](backend) |
 | Database | PostgreSQL 17+, SQL migrations, development seed data | [`backend/migrations/`](backend/migrations) |
 | Local stack | Docker Compose, or [`scripts/dev-db.ps1`](scripts/dev-db.ps1) without Docker | repo root |
 
 ## Documentation
 
 - [Setup and deployment](docs/SETUP.md): run everything locally, seed accounts, staff provisioning, production checklist
+- [Live deployment guide](docs/DEPLOY.md): step-by-step ₱0/month launch (Neon + Cloudflare R2 + Resend + Render + signed APK)
 - [Architecture](docs/ARCHITECTURE.md): how the app and API are structured, and the key design decisions
+- [Design system](docs/DESIGN.md): colors, type, shapes and the main screen patterns of the Android app
 - [Database](docs/DATABASE.md): tables, relationships, constraints and indexes
 - [API reference](docs/API.md): every endpoint, its role and its errors
 - [Testing](docs/TESTING.md): what was tested, how, and the results
@@ -42,8 +44,12 @@ npm run db:migrate; npm run db:seed; npm run dev
 ```
 
 Open `android/` in Android Studio and run the app on an emulator. It reaches the API at
-`http://10.0.2.2:4000/`. The development accounts are listed in
+`http://10.0.2.2:4000/`. The development accounts (including `admin@kuhadala.test`) are listed in
 [`backend/src/db/seed.ts`](backend/src/db/seed.ts).
+
+Web pages served by the backend:
+- **Admin panel:** `http://localhost:4000/admin` (sign in with an `ADMIN` account)
+- **Partner application form:** `http://localhost:4000/partner` (public form for stores applying to join)
 
 ## Pilot scope
 

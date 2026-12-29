@@ -1,0 +1,51 @@
+# Render Blueprint for Kuhadala API + Admin Web Panel (/admin) + Partner Form (/partner)
+# Connect this GitHub repo in https://dashboard.render.com -> New -> Blueprint.
+services:
+  - type: web
+    name: kuhadala-api
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4000"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATABASE_SSL
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: SERVICE_MUNICIPALITY
+        value: Monkayo
+      - key: SERVICE_PROVINCE
+        value: Davao de Oro
+      - key: APP_TIMEZONE
+        value: Asia/Manila
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        value: Kuhadala <onboarding@resend.dev>
+      - key: ADMIN_NOTIFICATION_EMAIL
+        sync: false
+      - key: R2_ENDPOINT
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_PUBLIC_URL
+        sync: false
+      # Optional live integrations (leave empty to start at ₱0/month):
+      # - SEMAPHORE_API_KEY (PH SMS OTP via semaphore.co)
+      # - WHATSAPP_TOKEN & WHATSAPP_PHONE_NUMBER_ID (Meta WhatsApp OTP)
+      # - PAYMONGO_SECRET_KEY, PAYMONGO_WEBHOOK_SECRET, PUBLIC_BASE_URL (automated GCash)
+      # - GOOGLE_WEB_CLIENT_ID (when enabling Google Sign-In)

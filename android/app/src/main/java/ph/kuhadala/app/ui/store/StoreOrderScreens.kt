@@ -25,9 +25,6 @@ import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -46,6 +43,7 @@ import ph.kuhadala.app.core.formatPeso
 import ph.kuhadala.app.data.remote.OrderDetailDto
 import ph.kuhadala.app.data.remote.OrderSummaryDto
 import ph.kuhadala.app.data.remote.StoreDashboardDto
+import ph.kuhadala.app.data.remote.StoreSalesDto
 import ph.kuhadala.app.data.remote.userMessage
 import ph.kuhadala.app.data.repository.StoreOwnerRepository
 import ph.kuhadala.app.ui.common.LiveRefresh
@@ -54,24 +52,43 @@ import ph.kuhadala.app.ui.common.OrderStatus
 import ph.kuhadala.app.ui.common.UiState
 import ph.kuhadala.app.ui.common.UserMessage
 import ph.kuhadala.app.ui.common.appViewModel
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.AsyncContent
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.BottomActionBar
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.ConfirmDialog
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.DeliveryInfoCard
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.EmptyState
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.InfoBanner
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.KScreen
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.KTextField
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.OrderHeader
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.OrderItemsCard
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.OrderSummaryCard
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.OrderViewer
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.PrimaryButton
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.RiderInfoCard
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.SecondaryButton
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.SectionCard
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.SectionHeader
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.StatTile
+import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.StatusTimeline
 import ph.kuhadala.app.ui.theme.Spacing
 import ph.kuhadala.app.ui.theme.StatusPalette
@@ -80,11 +97,19 @@ import ph.kuhadala.app.ui.theme.StatusPalette
 // Dashboard
 // ---------------------------------------------------------------------------
 
-data class StoreHome(val dashboard: StoreDashboardDto, val pending: List<OrderSummaryDto>)
+data class StoreHome(
+    val dashboard: StoreDashboardDto,
+    val pending: List<OrderSummaryDto>,
+    val sales: StoreSalesDto? = null,
+)
 
 class StoreDashboardViewModel(private val repo: StoreOwnerRepository) : LoadViewModel<StoreHome>({
     repo.dashboard().mapCatching { d ->
-        StoreHome(d, repo.orders("active").getOrThrow().filter { it.status == "PENDING_STORE_CONFIRMATION" })
+        StoreHome(
+            dashboard = d,
+            pending = repo.orders("active").getOrThrow().filter { it.status == "PENDING_STORE_CONFIRMATION" },
+            sales = repo.sales().getOrNull(),
+        )
     }
 }) {
     var togglingOpen by mutableStateOf(false)
@@ -159,12 +184,42 @@ fun StoreDashboardScreen(onOpenOrders: () -> Unit, onOpenOrder: (String) -> Unit
                 SectionCard {
                     Row {
                         Column(Modifier.weight(1f)) {
-                            Text(formatPeso(d.today.deliveredSalesCentavos), style = MaterialTheme.typography.headlineSmall)
-                            Text("Sales delivered (excl. delivery fee)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(formatPeso(d.today.netSalesCentavos), style = MaterialTheme.typography.headlineSmall)
+                            Text(
+                                "Net payout (${formatPeso(d.today.deliveredSalesCentavos)} gross − ${formatPeso(d.today.commissionCentavos)} commission)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
-                        Column(Modifier.weight(0.6f), horizontalAlignment = Alignment.End) {
+                        Column(Modifier.weight(0.55f), horizontalAlignment = Alignment.End) {
                             Text("${d.today.deliveredCount} delivered", style = MaterialTheme.typography.bodyLarge)
                             Text("${d.today.declinedCount} declined", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                home.sales?.let { s ->
+                    SectionHeader("Sales & payouts")
+                    SectionCard {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Last 7 days", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(formatPeso(s.week.netPayoutCentavos), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    "${s.week.orderCount} orders · ${formatPeso(s.week.grossCentavos)} gross",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text("All time", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(formatPeso(s.allTime.netPayoutCentavos), style = MaterialTheme.typography.titleLarge)
+                                Text(
+                                    "${s.allTime.orderCount} orders · ${formatPeso(s.allTime.commissionCentavos)} comm.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
@@ -202,10 +257,7 @@ fun StoreOrdersScreen(onOpenOrder: (String) -> Unit, onNotifications: () -> Unit
             val shown = if (history) past else active.filter { it.status in filter.statuses }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 item {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        SegmentedButton(selected = !history, onClick = { history = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Active (${active.size})") }
-                        SegmentedButton(selected = history, onClick = { history = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("History") }
-                    }
+                    PillTabs(listOf("Active (${active.size})", "History"), selected = if (history) 1 else 0, onSelect = { history = it == 1 })
                 }
                 if (!history) {
                     item {

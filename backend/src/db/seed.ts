@@ -10,6 +10,7 @@ import { type Tx, withTransaction } from './pool.js';
  * environment variable). These are test credentials for local development
  * only; the seed refuses to run in production.
  *
+ *   admin@kuhadala.test        ADMIN
  *   dispatcher@kuhadala.test   DISPATCHER
  *   nena@kuhadala.test         STORE  (Lola Nena's Carinderia, open)
  *   bakeshop@kuhadala.test     STORE  (Poblacion Bakeshop, open)
@@ -114,13 +115,21 @@ const RIDERS = [
 
 async function seed(tx: Tx): Promise<void> {
   const area = await tx.query<{ id: string }>(
-    `INSERT INTO service_areas (barangay, municipality, province, delivery_fee_centavos)
-     VALUES ('Poblacion', $1, $2, 3000)
+    `INSERT INTO service_areas (barangay, municipality, province, delivery_fee_centavos, distance_km)
+     VALUES ('Poblacion', $1, $2, 3500, 2.00)
      ON CONFLICT (barangay, municipality, province) DO UPDATE SET is_active = true
      RETURNING id`,
     [env.serviceMunicipality, env.serviceProvince],
   );
   const serviceAreaId = area.rows[0]!.id;
+
+  await createStaffAccount(tx, {
+    role: 'ADMIN',
+    email: 'admin@kuhadala.test',
+    fullName: 'Kuhadala Admin',
+    phone: '09170000000',
+    password: DEV_SEED_PASSWORD,
+  });
 
   await createStaffAccount(tx, {
     role: 'DISPATCHER',

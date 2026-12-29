@@ -28,9 +28,27 @@ export async function login(email: string, password = PASSWORD): Promise<string>
 }
 
 export async function resetDb(): Promise<void> {
-  await pool.query(`TRUNCATE notifications, payments, delivery_records, rider_assignments, order_status_history,
-                    order_items, orders, products, product_categories, store_profiles, stores, rider_profiles,
-                    customer_profiles, refresh_tokens, users, service_areas RESTART IDENTITY CASCADE`);
+  await pool.query(`TRUNCATE pabili_orders, password_reset_codes, rider_cash_movements, partner_applications, notifications,
+                    payments, delivery_records, rider_assignments, order_status_history, order_items, orders, products,
+                    product_categories, store_profiles, stores, rider_profiles, customer_profiles, refresh_tokens,
+                    users, service_areas RESTART IDENTITY CASCADE`);
+  await pool.query(`INSERT INTO platform_settings DEFAULT VALUES
+                    ON CONFLICT (id) DO UPDATE SET
+                    default_commission_bps = 1000,
+                    default_min_order_centavos = 10000,
+                    platform_delivery_cut_centavos = 500,
+                    new_customer_order_limit_centavos = 50000,
+                    new_customer_delivered_threshold = 2,
+                    max_failed_deliveries = 2,
+                    platform_covers_failed_delivery = true,
+                    support_phone = NULL,
+                    support_facebook_url = NULL,
+                    latest_android_version_code = 1,
+                    android_download_url = NULL,
+                    gcash_enabled = true,
+                    gcash_account_name = 'Kuhadala Delivery',
+                    gcash_mobile_number = '09170001234',
+                    updated_by = NULL`);
 }
 
 export interface Actor {
@@ -57,6 +75,7 @@ export interface World {
   customer: Actor;
   customer2: Actor;
   dispatcher: Actor;
+  admin: Actor;
   rider1: Actor;
   rider2: Actor;
   riderOff: Actor;
@@ -115,6 +134,7 @@ export async function buildWorld(): Promise<World> {
       otherStore: await mkStore('other@test.ph', 'Other Store', true),
       closedStore: await mkStore('closed@test.ph', 'Closed Store', false),
       dispatcher: await createStaffAccount(tx, { role: 'DISPATCHER', email: 'dispatch@test.ph', fullName: 'Dispatcher', password: PASSWORD }),
+      admin: await createStaffAccount(tx, { role: 'ADMIN', email: 'admin@test.ph', fullName: 'Admin', password: PASSWORD }),
       rider1: await mkRider('rider1@test.ph', 'AVAILABLE'),
       rider2: await mkRider('rider2@test.ph', 'AVAILABLE'),
       riderOff: await mkRider('riderOff@test.ph', 'OFF_DUTY'),
@@ -149,6 +169,7 @@ export async function buildWorld(): Promise<World> {
     customer: await actor('customer@test.ph', ids.customer.userId),
     customer2: await actor('customer2@test.ph', ids.customer2.userId),
     dispatcher: await actor('dispatch@test.ph', ids.dispatcher.userId),
+    admin: await actor('admin@test.ph', ids.admin.userId),
     rider1: await actor('rider1@test.ph', ids.rider1.userId),
     rider2: await actor('rider2@test.ph', ids.rider2.userId),
     riderOff: await actor('riderOff@test.ph', ids.riderOff.userId),

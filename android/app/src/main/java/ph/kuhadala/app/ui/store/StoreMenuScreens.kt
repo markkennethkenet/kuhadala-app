@@ -158,7 +158,7 @@ private fun ProductListRow(p: StoreProductDto, onClick: () -> Unit, onToggle: (B
         Box(Modifier.weight(1f)) {
             androidx.compose.material3.Surface(onClick = onClick, color = MaterialTheme.colorScheme.background) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ProductImage(p.imageUrl, contentDescription = null, size = 56.dp)
+                    ProductImage(p.imageUrl, contentDescription = null, name = p.name, size = 56.dp)
                     Spacer(Modifier.width(Spacing.md))
                     Column {
                         Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -336,7 +336,7 @@ fun ProductEditorScreen(productId: String?, onDone: () -> Unit) {
             ) {
                 SectionCard(title = "Photo") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ProductImage(vm.product?.imageUrl, contentDescription = "Product photo", size = 96.dp)
+                        ProductImage(vm.product?.imageUrl, contentDescription = "Product photo", name = vm.name.ifBlank { "New product" }, size = 96.dp)
                         Spacer(Modifier.width(Spacing.lg))
                         Column(Modifier.weight(1f)) {
                             if (vm.product == null) {
