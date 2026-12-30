@@ -136,7 +136,7 @@ fun AuthWelcomeScreen(
             }
             Spacer(Modifier.height(Spacing.lg))
             Text(
-                "Local food & Pabili,\ndelivered fast.",
+                "Local food & KuhaRun,\ndelivered fast.",
                 style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = Color.White,
                 textAlign = TextAlign.Center,

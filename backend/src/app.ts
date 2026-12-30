@@ -76,7 +76,7 @@ export function createApp() {
         fileName: 'kuhadala.apk',
         sizeBytes: stat.size,
         updatedAt: stat.mtime.toISOString(),
-        versionName: '0.1.0-pilot',
+        versionName: '0.2.0-pilot',
         minAndroid: 'Android 8.0+',
       };
     } catch {

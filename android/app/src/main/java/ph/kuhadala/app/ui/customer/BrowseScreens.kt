@@ -698,7 +698,7 @@ private fun PabiliPromoCard(onClick: () -> Unit) {
             // Right-side studio photo (extends cleanly behind the green curve so there's zero seam)
             Image(
                 painter = painterResource(R.drawable.pabili_banner_photo),
-                contentDescription = "Pasabuy groceries and medicine",
+                contentDescription = "KuhaRun groceries and medicine",
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.CenterEnd,
                 modifier = Modifier
@@ -732,7 +732,7 @@ private fun PabiliPromoCard(onClick: () -> Unit) {
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    "Pasabuy & Medicine\nDelivered Fast!",
+                    "KuhaRun & Medicine\nDelivered Fast!",
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White,
                 )
