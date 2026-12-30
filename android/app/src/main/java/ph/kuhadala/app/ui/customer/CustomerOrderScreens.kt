@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -43,9 +44,15 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RoomService
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material.icons.outlined.Schedule
 import ph.kuhadala.app.data.local.CartItem
 import ph.kuhadala.app.ui.components.ProductImage
 import androidx.compose.material.icons.filled.Edit
@@ -82,11 +89,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import ph.kuhadala.app.BuildConfig
 import ph.kuhadala.app.core.formatPeso
+import ph.kuhadala.app.core.formatTimestamp
 import ph.kuhadala.app.core.isValidPhMobile
 import ph.kuhadala.app.data.remote.AppConfigDto
 import ph.kuhadala.app.data.remote.CustomerProfileDto
@@ -124,12 +134,22 @@ import ph.kuhadala.app.ui.components.SectionCard
 import ph.kuhadala.app.ui.components.SelectField
 import ph.kuhadala.app.ui.components.StatusTimeline
 import ph.kuhadala.app.ui.components.StoreInfoCard
+import ph.kuhadala.app.ui.theme.Canvas
+import ph.kuhadala.app.ui.theme.Dahon
 import ph.kuhadala.app.ui.theme.DahonDeep
 import ph.kuhadala.app.ui.theme.DahonTint
 import ph.kuhadala.app.ui.theme.DeliveredGreen
 import ph.kuhadala.app.ui.theme.ForestGreen
+import ph.kuhadala.app.ui.theme.Ink
+import ph.kuhadala.app.ui.theme.InkMuted
+import ph.kuhadala.app.ui.theme.Line
+import ph.kuhadala.app.ui.theme.ManggaDeep
+import ph.kuhadala.app.ui.theme.ManggaTint
+import ph.kuhadala.app.ui.theme.Paper
 import ph.kuhadala.app.ui.theme.Spacing
 import ph.kuhadala.app.ui.theme.StatusPalette
+import ph.kuhadala.app.ui.theme.SuccessInk
+import ph.kuhadala.app.ui.theme.SuccessTint
 
 // ---------------------------------------------------------------------------
 // Order list
@@ -143,29 +163,280 @@ fun CustomerOrdersScreen(onOpenOrder: (String) -> Unit, onNotifications: () -> U
     LiveRefresh(onRefresh = vm::refreshSilently)
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
-    KScreen(title = "My orders", onNotifications = onNotifications, message = vm.message, onMessageShown = { vm.message = null }) {
-        AsyncContent(vm.state, onRetry = vm::load, onRefresh = vm::refresh) { orders ->
-            val active = orders.filter { OrderStatus.from(it.status)?.isFinal == false }
-            val past = orders.filter { OrderStatus.from(it.status)?.isFinal != false }
-            val shown = if (tab == 0) active else past
+    AsyncContent(vm.state, onRetry = vm::load, onRefresh = vm::refresh) { orders ->
+        val active = orders.filter { OrderStatus.from(it.status)?.isFinal == false }
+        val past = orders.filter { OrderStatus.from(it.status)?.isFinal != false }
+        val shown = if (tab == 0) active else past
+
+        Column(Modifier.fillMaxSize().background(Canvas)) {
+            // Soft-orange tinted header with large "My orders", circular bell, and pill tabs (Matches Figma)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(DahonTint)
+                    .statusBarsPadding()
+                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        "My orders",
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.8).sp,
+                        color = Ink,
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = Paper,
+                        shadowElevation = 2.dp,
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        IconButton(onClick = onNotifications) {
+                            Icon(
+                                Icons.Outlined.Notifications,
+                                contentDescription = "Notifications",
+                                tint = Ink,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                // Segmented Pill Tab Bar with count pills
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(Color(0xFFF6E2D3))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    OrdersTabPill(
+                        label = "Active",
+                        count = active.size,
+                        selected = tab == 0,
+                        onClick = { tab = 0 },
+                        modifier = Modifier.weight(1f),
+                    )
+                    OrdersTabPill(
+                        label = "Past",
+                        count = past.size,
+                        selected = tab == 1,
+                        onClick = { tab = 1 },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            // Order List Body
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(Spacing.lg),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item {
-                    PillTabs(listOf("Active (${active.size})", "Past (${past.size})"), selected = tab, onSelect = { tab = it })
-                }
-                if (shown.isEmpty()) {
-                    item {
-                        EmptyState(
-                            Icons.AutoMirrored.Filled.ReceiptLong,
-                            if (tab == 0) "No active orders" else "No past orders",
-                            if (tab == 0) "Orders you place will be tracked here." else "Delivered and declined orders appear here.",
+                item(key = "orders-heading") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            if (tab == 0) "Active orders" else "Order history",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Ink,
+                        )
+                        Text(
+                            "Newest first",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = InkMuted,
                         )
                     }
                 }
-                items(shown, key = { it.id }) { OrderSummaryCard(it, OrderViewer.CUSTOMER, onClick = { onOpenOrder(it.id) }) }
+
+                if (shown.isEmpty()) {
+                    item(key = "orders-empty") {
+                        EmptyState(
+                            Icons.AutoMirrored.Filled.ReceiptLong,
+                            if (tab == 0) "No active orders" else "No past orders",
+                            if (tab == 0) "Orders you place will be tracked here." else "Delivered and cancelled orders appear here.",
+                        )
+                    }
+                }
+
+                items(shown, key = { it.id }) { order ->
+                    CustomerOrderCard(order = order, onClick = { onOpenOrder(order.id) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrdersTabPill(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) Paper else Color.Transparent,
+        shadowElevation = if (selected) 1.dp else 0.dp,
+        modifier = modifier
+            .height(42.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+        ) {
+            Text(
+                label,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (selected) Dahon else InkMuted,
+            )
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (selected) DahonTint else Color(0xFFECD3C0),
+            ) {
+                Text(
+                    count.toString(),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) Dahon else InkMuted,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomerOrderCard(
+    order: OrderSummaryDto,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(17.dp),
+        color = Paper,
+        border = BorderStroke(1.dp, Line),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(DahonTint),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.RoomService,
+                        contentDescription = null,
+                        tint = Dahon,
+                        modifier = Modifier.size(23.dp),
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        order.storeName,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val itemLabel = if (order.itemCount == 1) "1 item" else "${order.itemCount} items"
+                    Text(
+                        "$itemLabel · ${order.orderNumber}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = InkMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        formatPeso(order.totalCentavos),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Ink,
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = InkMuted,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+
+            HorizontalDivider(color = Line, thickness = 1.dp)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                val (badgeBg, badgeFg, badgeIcon) = when (order.status) {
+                    "DELIVERED" -> Triple(SuccessTint, SuccessInk, Icons.Outlined.CheckCircle)
+                    "DECLINED", "FAILED_DELIVERY" -> Triple(Color(0xFFFDEBED), Color(0xFF97293C), Icons.Outlined.RemoveCircleOutline)
+                    "CANCELLED" -> Triple(Color(0xFFF0EDF1), Color(0xFF544957), Icons.Outlined.Cancel)
+                    else -> Triple(ManggaTint, ManggaDeep, Icons.Outlined.Schedule)
+                }
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = badgeBg,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            badgeIcon,
+                            contentDescription = null,
+                            tint = badgeFg,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            order.statusLabel,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = badgeFg,
+                        )
+                    }
+                }
+                Text(
+                    formatTimestamp(order.createdAt),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = InkMuted,
+                )
             }
         }
     }

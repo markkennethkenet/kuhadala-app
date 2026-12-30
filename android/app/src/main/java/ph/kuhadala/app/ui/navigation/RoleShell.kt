@@ -1,6 +1,5 @@
 package ph.kuhadala.app.ui.navigation
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,9 +15,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -43,12 +45,18 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
+import ph.kuhadala.app.ui.theme.Dahon
+import ph.kuhadala.app.ui.theme.DahonTint
+import ph.kuhadala.app.ui.theme.InkMuted
+import ph.kuhadala.app.ui.theme.Line
+import ph.kuhadala.app.ui.theme.Paper
 
 data class ShellTab(val route: Any, val label: String, val icon: ImageVector, val badgeCount: Int = 0)
 
 /**
  * Frame shared by the four role apps: a NavHost whose top-level tabs get a
- * modern floating pill navigation bar. Detail screens are pushed over the tabs without it.
+ * clean docked white bottom navigation bar with an icon-only soft-orange active pill.
+ * Detail screens are pushed over the tabs without it.
  */
 @Composable
 fun RoleShell(
@@ -74,19 +82,9 @@ fun RoleShell(
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         containerColor = MaterialTheme.colorScheme.background,
-    ) { _ ->
-        Box(Modifier.fillMaxSize()) {
-            NavHost(
-                navController = navController,
-                startDestination = startDestination,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(if (showBar) Modifier.navigationBarsPadding().padding(bottom = 86.dp) else Modifier),
-                builder = builder,
-            )
-
+        bottomBar = {
             if (showBar) {
-                FloatingPillNavBar(
+                DockedBottomNavBar(
                     tabs = tabs,
                     isSelected = { tab -> destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true },
                     onSelect = { tab ->
@@ -98,73 +96,93 @@ fun RoleShell(
                             }
                         }
                     },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
                 )
             }
-        }
+        },
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = startDestination,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = innerPadding.calculateBottomPadding()),
+            builder = builder,
+        )
     }
 }
 
 @Composable
-private fun FloatingPillNavBar(
+private fun DockedBottomNavBar(
     tabs: List<ShellTab>,
     isSelected: (ShellTab) -> Boolean,
     onSelect: (ShellTab) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth().height(68.dp),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.97f),
-        shadowElevation = 12.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        color = Paper,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
         ) {
-            tabs.forEach { tab ->
-                val selected = isSelected(tab)
-                val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
-                val fg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                        .clip(CircleShape)
-                        .background(bg)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { onSelect(tab) },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        BadgedBox(
-                            badge = {
-                                if (tab.badgeCount > 0) {
-                                    Badge(
-                                        containerColor = MaterialTheme.colorScheme.tertiary,
-                                        contentColor = MaterialTheme.colorScheme.onTertiary,
-                                    ) {
-                                        Text(tab.badgeCount.toString())
-                                    }
-                                }
-                            },
+            HorizontalDivider(color = Line, thickness = 1.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(68.dp)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceAround,
+            ) {
+                tabs.forEach { tab ->
+                    val selected = isSelected(tab)
+                    val fg = if (selected) Dahon else InkMuted
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { onSelect(tab) },
+                            )
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(56.dp)
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (selected) DahonTint else Color.Transparent),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Icon(tab.icon, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
+                            BadgedBox(
+                                badge = {
+                                    if (tab.badgeCount > 0) {
+                                        Badge(
+                                            containerColor = Dahon,
+                                            contentColor = Color.White,
+                                        ) {
+                                            Text(tab.badgeCount.toString(), fontSize = 10.sp)
+                                        }
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    tab.icon,
+                                    contentDescription = tab.label,
+                                    tint = fg,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                         }
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(3.dp))
                         Text(
                             tab.label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            ),
+                            fontSize = 11.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = fg,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

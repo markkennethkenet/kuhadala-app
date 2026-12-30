@@ -31,8 +31,8 @@ android {
         applicationId = "ph.kuhadala.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0-pilot"
+        versionCode = 4
+        versionName = "0.4.0-pilot"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
