@@ -322,7 +322,7 @@ export async function requestPhoneOtp(db: Db, rawPhone: string, channel: OtpChan
     isExistingUser: existing.rows.length > 0,
     delivered: sendResult.delivered,
     provider: sendResult.provider,
-    ...(!env.isProduction && !sendResult.delivered ? { devCode: code } : {}),
+    ...(!sendResult.delivered ? { devCode: code } : {}),
   };
 }
 
@@ -435,7 +435,7 @@ export async function socialLogin(input: SocialLoginInput) {
     verifiedEmail = (data.email || `${data.id}@facebook.kuhadala.ph`).toLowerCase();
     verifiedName = data.name?.trim() || 'Kuhadala Customer';
     subject = data.id;
-  } else if (env.isProduction) {
+  } else if (process.env.GOOGLE_WEB_CLIENT_ID) {
     throw badRequest('Social sign-in token is required', undefined, 'SOCIAL_TOKEN_REQUIRED');
   } else {
     if (!verifiedEmail) {
@@ -457,6 +457,9 @@ export async function socialLogin(input: SocialLoginInput) {
     let user = existing.rows[0];
     if (user) {
       if (!user.is_active) throw unauthorized('This account has been deactivated', 'ACCOUNT_DISABLED');
+      if (!input.idToken && !input.accessToken && user.role !== 'CUSTOMER') {
+        throw unauthorized('Staff accounts must sign in with email and password', 'STAFF_PASSWORD_REQUIRED');
+      }
     } else {
       const randomHash = await hashPassword(crypto.randomBytes(24).toString('base64url'));
       const inserted = await tx.query<UserRow>(
