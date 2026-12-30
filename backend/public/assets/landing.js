@@ -85,16 +85,18 @@
     });
   });
 
-  // Load bundled APK metadata (works with backend; on static hosting verify /download/kuhadala.apk)
+  const FALLBACK_APK_URL = 'https://kuhadala.vercel.app/download/kuhadala.apk';
+
+  // Load bundled APK metadata (works with backend; falls back to Vercel-hosted Release APK)
   fetch('/api/v1/apk-info')
     .then((r) => (r.ok ? r.json() : null))
     .then((apk) => {
       if (!apk) {
         return fetch('/download/kuhadala.apk', { method: 'HEAD' })
           .then((r) => {
-            if (!r.ok) applyDownloadUrl('');
+            if (!r.ok) applyDownloadUrl(FALLBACK_APK_URL);
           })
-          .catch(() => applyDownloadUrl(''));
+          .catch(() => applyDownloadUrl(FALLBACK_APK_URL));
       }
       if (apk.available && apk.downloadUrl) {
         applyDownloadUrl(apk.downloadUrl);
@@ -115,11 +117,11 @@
           });
         }
       } else {
-        applyDownloadUrl('');
+        applyDownloadUrl(FALLBACK_APK_URL);
       }
     })
     .catch(() => {
-      // Keep default /download/kuhadala.apk link
+      applyDownloadUrl(FALLBACK_APK_URL);
     });
 
   // Load live configuration from /api/v1/app-config
