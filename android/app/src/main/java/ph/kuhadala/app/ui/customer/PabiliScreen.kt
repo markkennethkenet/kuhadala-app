@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -161,6 +163,25 @@ private val KUHARUN_CATEGORIES = listOf(
     ),
 )
 
+private val MONKAYO_BARANGAYS = listOf(
+    "Poblacion",
+    "Baylo",
+    "San Jose",
+    "Banlag",
+)
+
+private val MONKAYO_PHARMACIES = listOf(
+    "Mercury Drug - Monkayo Poblacion",
+    "Watsons Monkayo",
+    "Daclan Pharmacy",
+    "Maxi Pharmacy",
+    "Rojon Pharmacy",
+    "D and D Pharmacy",
+    "Monkayo Northern Drug",
+    "Fourmula 1 + Botika ng Bayan (F1+BNB)",
+    "TGP (The Generics Pharmacy)",
+)
+
 private data class SubstitutionOption(val code: String, val label: String)
 
 private val SUBSTITUTION_OPTIONS = listOf(
@@ -209,6 +230,7 @@ class PabiliViewModel(private val repo: CustomerRepository) : LoadViewModel<Pabi
     var itemsText by mutableStateOf("")
     var budgetPeso by mutableStateOf("")
     var area by mutableStateOf<ServiceAreaDto?>(null)
+    var barangayInput by mutableStateOf("")
     var addressLine by mutableStateOf("")
     var landmark by mutableStateOf("")
     var deliveryLat by mutableStateOf<Double?>(null)
@@ -224,7 +246,10 @@ class PabiliViewModel(private val repo: CustomerRepository) : LoadViewModel<Pabi
     fun fillDefaults(d: PabiliData) {
         if (filled) return
         filled = true
-        area = d.areas.find { it.id == d.defaultAreaId } ?: d.areas.singleOrNull()
+        area = d.areas.find { it.id == d.defaultAreaId } ?: d.areas.firstOrNull()
+        if (barangayInput.isBlank()) {
+            barangayInput = MONKAYO_BARANGAYS.firstOrNull { it.equals(area?.barangay, ignoreCase = true) } ?: "Poblacion"
+        }
         addressLine = d.defaultAddress.orEmpty()
         landmark = d.defaultLandmark.orEmpty()
         deliveryLat = d.defaultLat
@@ -239,14 +264,21 @@ class PabiliViewModel(private val repo: CustomerRepository) : LoadViewModel<Pabi
             if (storeName.trim().length < 2) put("storeName", "Enter the store or pharmacy name")
             if (itemsText.trim().length < 3) put("itemsText", "List the items you want bought")
             if (budget == null || budget < 1000 || budget > 200_000) put("budget", "Enter an estimated budget between ₱10 and ₱2,000")
-            if (area == null) put("area", "Choose your barangay")
             if (deliveryLat == null || deliveryLng == null) put("mapPin", "Pin your exact location on the map")
+            if (barangayInput.trim().length < 2) put("barangay", "Enter your barangay")
             if (addressLine.isBlank()) put("addressLine", "Enter your delivery address")
             if (contactName.isBlank()) put("contactName", "Enter receiver's name")
             if (!isValidPhMobile(contactPhone)) put("contactPhone", "Enter a mobile number like 09171234567")
         }
         if (errors.isNotEmpty() || submitting) return
         submitting = true
+        val cleanBarangay = barangayInput.trim()
+        val cleanAddress = addressLine.trim()
+        val combinedAddress = if (cleanBarangay.isNotEmpty() && !cleanAddress.contains(cleanBarangay, ignoreCase = true)) {
+            "$cleanAddress, Brgy. $cleanBarangay"
+        } else {
+            cleanAddress
+        }
         viewModelScope.launch {
             repo.createPabili(
                 CreatePabiliRequest(
@@ -258,7 +290,7 @@ class PabiliViewModel(private val repo: CustomerRepository) : LoadViewModel<Pabi
                     estimatedBudgetCentavos = budget!!,
                     delivery = PabiliDeliveryRequest(
                         serviceAreaId = area!!.id,
-                        addressLine = addressLine.trim(),
+                        addressLine = combinedAddress,
                         landmark = landmark.trim().ifEmpty { null },
                         contactName = contactName.trim(),
                         contactPhone = contactPhone.trim(),
@@ -529,6 +561,44 @@ fun PabiliScreen(onBack: () -> Unit) {
                             fontWeight = FontWeight.Bold,
                             color = KuhaInk,
                         )
+                        if (vm.category == "PHARMACY") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "Available pharmacies in Monkayo",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = KuhaMuted,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    MONKAYO_PHARMACIES.forEach { pharmacy ->
+                                        val selected = vm.storeName.equals(pharmacy, ignoreCase = true)
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (selected) KuhaPeachTint else KuhaSurface,
+                                            border = BorderStroke(
+                                                width = if (selected) 1.5.dp else 1.dp,
+                                                color = if (selected) KuhaRust else KuhaBorder,
+                                            ),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable { vm.storeName = pharmacy },
+                                        ) {
+                                            Text(
+                                                pharmacy,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) KuhaRust else KuhaInk,
+                                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         KuhaField(
                             label = selectedCategory.storeLabel,
                             required = true,
@@ -660,16 +730,6 @@ fun PabiliScreen(onBack: () -> Unit) {
                             error = vm.errors["budget"],
                         )
 
-                        KuhaDropdown(
-                            label = "Barangay",
-                            required = true,
-                            options = data.areas,
-                            selected = vm.area,
-                            labelOf = { "${it.barangay}, ${it.municipality} (${formatPeso(it.pabiliFeeCentavos ?: data.serviceFeeCentavos)} fee)" },
-                            onSelect = { vm.area = it },
-                            error = vm.errors["area"],
-                        )
-
                         // Pin on map row card (Required)
                         val isPinned = vm.deliveryLat != null && vm.deliveryLng != null
                         val mapPinError = vm.errors["mapPin"]
@@ -766,6 +826,18 @@ fun PabiliScreen(onBack: () -> Unit) {
                             )
                         }
 
+                        KuhaDropdown(
+                            label = "Barangay",
+                            required = true,
+                            options = MONKAYO_BARANGAYS,
+                            selected = vm.barangayInput.takeIf { it in MONKAYO_BARANGAYS },
+                            labelOf = { "Brgy. $it, Monkayo" },
+                            onSelect = { chosen ->
+                                vm.barangayInput = chosen
+                                data.areas.firstOrNull { it.barangay.equals(chosen, ignoreCase = true) }?.let { vm.area = it }
+                            },
+                            error = vm.errors["barangay"],
+                        )
                         KuhaField(
                             label = "Street / purok / house no.",
                             required = true,

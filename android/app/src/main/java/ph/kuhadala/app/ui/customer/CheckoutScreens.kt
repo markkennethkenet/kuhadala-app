@@ -133,6 +133,13 @@ import ph.kuhadala.app.ui.theme.SuccessTint
 import java.util.Locale
 import java.util.UUID
 
+private val CHECKOUT_BARANGAYS = listOf(
+    "Poblacion",
+    "Baylo",
+    "San Jose",
+    "Banlag",
+)
+
 // ---------------------------------------------------------------------------
 // Cart (Figma UX with consistent Kuhadala Orange)
 // ---------------------------------------------------------------------------
@@ -591,6 +598,7 @@ class CheckoutViewModel(private val repo: CustomerRepository, private val cartSt
         private set
 
     var area by mutableStateOf<ServiceAreaDto?>(null)
+    var barangayInput by mutableStateOf("")
     var addressLine by mutableStateOf("")
     var landmark by mutableStateOf("")
     var deliveryLat by mutableStateOf<Double?>(null)
@@ -650,7 +658,10 @@ class CheckoutViewModel(private val repo: CustomerRepository, private val cartSt
             areasResult
                 .onSuccess { list ->
                     areas = list
-                    area = list.find { it.id == profile?.defaultServiceAreaId } ?: list.singleOrNull()
+                    area = list.find { it.id == profile?.defaultServiceAreaId } ?: list.firstOrNull()
+                    if (barangayInput.isBlank()) {
+                        barangayInput = CHECKOUT_BARANGAYS.firstOrNull { it.equals(area?.barangay, ignoreCase = true) } ?: "Poblacion"
+                    }
                     if (profile != null) {
                         if (addressLine.isBlank()) addressLine = profile.defaultAddressLine.orEmpty()
                         if (landmark.isBlank()) landmark = profile.defaultLandmark.orEmpty()
@@ -706,12 +717,19 @@ class CheckoutViewModel(private val repo: CustomerRepository, private val cartSt
         val a = area ?: return null
         val storeId = cart.storeId ?: return null
         val cleanQuickStop = if (quickStopEnabled) quickStopNote.trim().ifEmpty { null } else null
+        val cleanBarangay = barangayInput.trim()
+        val rawAddr = addressLine.trim().ifEmpty { "-" }
+        val combinedAddr = if (rawAddr != "-" && cleanBarangay.isNotEmpty() && !rawAddr.contains(cleanBarangay, ignoreCase = true)) {
+            "$rawAddr, Brgy. $cleanBarangay"
+        } else {
+            rawAddr
+        }
         return CheckoutRequest(
             storeId = storeId,
             items = cart.items.map { CheckoutItem(it.productId, it.quantity) },
             delivery = DeliveryDetailsRequest(
                 serviceAreaId = a.id,
-                addressLine = addressLine.trim().ifEmpty { "-" },
+                addressLine = combinedAddr,
                 landmark = landmark.trim().ifEmpty { null },
                 instructions = instructions.trim().ifEmpty { null },
                 contactName = contactName.trim().ifEmpty { "-" },
@@ -751,8 +769,8 @@ class CheckoutViewModel(private val repo: CustomerRepository, private val cartSt
     fun validate(): Boolean {
         val isDirectGcash = paymentMethod == "GCASH" && gcashConfig?.mode != "PAYMONGO"
         fieldErrors = buildMap {
-            if (area == null) put("area", "Choose your barangay")
             if (deliveryLat == null || deliveryLng == null) put("mapPin", "Pin your exact location on the map")
+            if (barangayInput.trim().length < 2) put("barangay", "Enter your barangay")
             if (addressLine.isBlank()) put("addressLine", "Enter your street, purok or house details")
             if (contactName.isBlank()) put("contactName", "Enter who will receive the order")
             if (!isValidPhMobile(contactPhone)) put("contactPhone", "Enter a mobile number like 09171234567")
@@ -815,9 +833,9 @@ fun CheckoutScreen(onBack: () -> Unit, onOrderPlaced: (String) -> Unit) {
     }
 
     // Auto-open address form if required delivery fields are missing or have validation errors
-    val hasAddressErrors = vm.fieldErrors.keys.any { it in setOf("area", "serviceAreaId", "mapPin", "addressLine", "contactName", "contactPhone") }
+    val hasAddressErrors = vm.fieldErrors.keys.any { it in setOf("area", "serviceAreaId", "barangay", "mapPin", "addressLine", "contactName", "contactPhone") }
     LaunchedEffect(hasAddressErrors, vm.loading) {
-        if (!vm.loading && (hasAddressErrors || vm.addressLine.isBlank() || vm.contactPhone.isBlank() || vm.deliveryLat == null || vm.deliveryLng == null)) {
+        if (!vm.loading && (hasAddressErrors || vm.barangayInput.isBlank() || vm.addressLine.isBlank() || vm.contactPhone.isBlank() || vm.deliveryLat == null || vm.deliveryLng == null)) {
             editingAddress = true
         }
     }
@@ -976,7 +994,7 @@ fun CheckoutScreen(onBack: () -> Unit, onOrderPlaced: (String) -> Unit) {
                                         Text("Delivery address", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Ink)
                                         val addrSummary = listOfNotNull(
                                             vm.addressLine.takeIf { it.isNotBlank() },
-                                            vm.area?.barangay,
+                                            vm.barangayInput.takeIf { it.isNotBlank() },
                                         ).joinToString(", ").ifBlank { "Tap Change to set your address" }
                                         Text(
                                             addrSummary,
@@ -1003,14 +1021,6 @@ fun CheckoutScreen(onBack: () -> Unit, onOrderPlaced: (String) -> Unit) {
                                         Modifier.padding(top = 14.dp),
                                         verticalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        SelectField(
-                                            label = "Barangay",
-                                            options = vm.areas,
-                                            selected = vm.area,
-                                            optionLabel = { "${it.barangay}, ${it.municipality}" },
-                                            onSelect = vm::selectArea,
-                                            error = vm.fieldErrors["area"] ?: vm.fieldErrors["serviceAreaId"],
-                                        )
                                         val isPinned = vm.deliveryLat != null && vm.deliveryLng != null
                                         val mapPinError = vm.fieldErrors["mapPin"]
                                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1084,6 +1094,17 @@ fun CheckoutScreen(onBack: () -> Unit, onOrderPlaced: (String) -> Unit) {
                                                 Text(mapPinError, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                                             }
                                         }
+                                        SelectField(
+                                            label = "Barangay *",
+                                            options = CHECKOUT_BARANGAYS,
+                                            selected = vm.barangayInput.takeIf { it in CHECKOUT_BARANGAYS },
+                                            optionLabel = { "Brgy. $it, Monkayo" },
+                                            onSelect = { chosen ->
+                                                vm.barangayInput = chosen
+                                                vm.areas.firstOrNull { it.barangay.equals(chosen, ignoreCase = true) }?.let(vm::selectArea)
+                                            },
+                                            error = vm.fieldErrors["barangay"],
+                                        )
                                         KTextField(vm.addressLine, { vm.addressLine = it }, "Street / purok / house no.", error = vm.fieldErrors["addressLine"])
                                         KTextField(vm.landmark, { vm.landmark = it }, "Landmark (optional)")
                                         KTextField(vm.contactName, { vm.contactName = it }, "Receiver's name", error = vm.fieldErrors["contactName"])
