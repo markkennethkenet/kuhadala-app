@@ -270,7 +270,13 @@ fun NameArt(name: String, modifier: Modifier = Modifier, wordMode: Boolean = fal
 
 /** Photo from the backend; shows [placeholder] while loading, on error, or when there is none. */
 @Composable
-fun RemoteImage(path: String?, contentDescription: String?, modifier: Modifier = Modifier, placeholder: @Composable () -> Unit) {
+fun RemoteImage(
+    path: String?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    placeholder: @Composable () -> Unit,
+) {
     val base = LocalAppContainer.current.imageBaseUrl
     Box(modifier.semantics { if (contentDescription != null) this.contentDescription = contentDescription }) {
         if (path.isNullOrBlank()) {
@@ -279,7 +285,7 @@ fun RemoteImage(path: String?, contentDescription: String?, modifier: Modifier =
             SubcomposeAsyncImage(
                 model = if (path.startsWith("http")) path else base + path,
                 contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
+                contentScale = contentScale,
                 modifier = Modifier.fillMaxSize(),
                 loading = { placeholder() },
                 error = { placeholder() },

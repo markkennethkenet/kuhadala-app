@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material.icons.filled.SpaceDashboard
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.runtime.Composable
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
@@ -41,7 +42,13 @@ fun StoreApp(openNotifications: Boolean, onNotificationsOpened: () -> Unit) {
     ) {
         composable<StoreDashboardRoute> {
             StoreDashboardScreen(
-                onOpenOrders = { nav.navigate(StoreOrdersRoute) { launchSingleTop = true } },
+                onOpenOrders = {
+                    nav.navigate(StoreOrdersRoute) {
+                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
                 onOpenOrder = openOrder,
                 onNotifications = toNotifications,
             )

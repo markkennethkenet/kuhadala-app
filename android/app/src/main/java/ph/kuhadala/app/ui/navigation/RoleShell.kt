@@ -89,10 +89,13 @@ fun RoleShell(
                     isSelected = { tab -> destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true },
                     onSelect = { tab ->
                         if (destination?.hasRoute(tab.route::class) != true) {
+                            val isStart = tab.route == startDestination
                             navController.navigate(tab.route) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = !isStart
+                                }
                                 launchSingleTop = true
-                                restoreState = true
+                                restoreState = !isStart
                             }
                         }
                     },

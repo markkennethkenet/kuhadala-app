@@ -128,7 +128,7 @@ fun AccountSection(onMessage: (UserMessage) -> Unit) {
 }
 
 @Composable
-private fun ChangePasswordDialog(
+internal fun ChangePasswordDialog(
     onDismiss: () -> Unit,
     onSubmit: (current: String, new: String, setError: (String?) -> Unit, setBusy: (Boolean) -> Unit) -> Unit,
 ) {

@@ -1,6 +1,10 @@
 package ph.kuhadala.app.ui.store
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,23 +14,29 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
@@ -37,9 +47,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import ph.kuhadala.app.core.formatPeso
+import ph.kuhadala.app.core.formatRelative
 import ph.kuhadala.app.data.remote.OrderDetailDto
 import ph.kuhadala.app.data.remote.OrderSummaryDto
 import ph.kuhadala.app.data.remote.StoreDashboardDto
@@ -52,43 +69,21 @@ import ph.kuhadala.app.ui.common.OrderStatus
 import ph.kuhadala.app.ui.common.UiState
 import ph.kuhadala.app.ui.common.UserMessage
 import ph.kuhadala.app.ui.common.appViewModel
-import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.AsyncContent
-import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.BottomActionBar
-import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.ConfirmDialog
-import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.DeliveryInfoCard
-import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.EmptyState
-import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.InfoBanner
-import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.KScreen
-import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.KTextField
-import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.OrderHeader
-import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.OrderItemsCard
-import ph.kuhadala.app.ui.components.PillTabs
-import ph.kuhadala.app.ui.components.OrderSummaryCard
-import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.OrderViewer
 import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.PrimaryButton
-import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.RiderInfoCard
-import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.SecondaryButton
-import ph.kuhadala.app.ui.components.PillTabs
-import ph.kuhadala.app.ui.components.SectionCard
-import ph.kuhadala.app.ui.components.PillTabs
-import ph.kuhadala.app.ui.components.SectionHeader
-import ph.kuhadala.app.ui.components.PillTabs
-import ph.kuhadala.app.ui.components.StatTile
-import ph.kuhadala.app.ui.components.PillTabs
 import ph.kuhadala.app.ui.components.StatusTimeline
 import ph.kuhadala.app.ui.theme.Spacing
 import ph.kuhadala.app.ui.theme.StatusPalette
@@ -136,96 +131,346 @@ fun StoreDashboardScreen(onOpenOrders: () -> Unit, onOpenOrder: (String) -> Unit
     LiveRefresh(onRefresh = vm::refreshSilently)
     val storeName = (vm.state as? UiState.Success)?.data?.dashboard?.store?.name
 
-    KScreen(title = storeName ?: "Dashboard", subtitle = "Store dashboard", onNotifications = onNotifications, message = vm.message, onMessageShown = { vm.message = null }) {
+    KScreen(
+        title = storeName ?: "Dashboard",
+        header = {
+            StoreScreenHeader(
+                eyebrow = "KUHADALA  /  MERCHANT",
+                title = storeName ?: "Dashboard",
+                onNotifications = onNotifications,
+            )
+        },
+        containerColor = StoreColors.CanvasBg,
+        message = vm.message,
+        onMessageShown = { vm.message = null },
+    ) {
         AsyncContent(vm.state, onRetry = vm::load, onRefresh = vm::refresh) { home ->
             val d = home.dashboard
+            val a = d.activeByStatus
+            val newCount = a["PENDING_STORE_CONFIRMATION"] ?: 0
+            val preparingCount = a["PREPARING"] ?: 0
+            val readyCount = a["READY_FOR_PICKUP"] ?: 0
+            val riderCount = (a["RIDER_ASSIGNED"] ?: 0) + (a["ON_THE_WAY"] ?: 0)
+
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.lg),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // Operating status is the most important control for a store.
-                Surface(
-                    color = if (d.store.isOpen) StatusPalette.delivered.container else StatusPalette.neutral.container,
-                    contentColor = if (d.store.isOpen) StatusPalette.delivered.content else StatusPalette.neutral.content,
-                    shape = MaterialTheme.shapes.large,
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(if (d.store.isOpen) "Open for orders" else "Closed", style = MaterialTheme.typography.titleLarge)
-                            Text(
-                                if (d.store.isOpen) "Customers can order from you now." else "Turn on when you're ready to take orders.",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                        Switch(checked = d.store.isOpen, onCheckedChange = vm::setOpen, enabled = !vm.togglingOpen)
-                    }
-                }
+                StoreStatusBanner(
+                    isOpen = d.store.isOpen,
+                    enabled = !vm.togglingOpen,
+                    onToggle = vm::setOpen,
+                )
+
                 if (!d.store.isParticipating) {
                     InfoBanner("Your store is currently not listed in Kuhadala. Contact the Kuhadala team.", Icons.Filled.Info)
                 }
 
-                SectionHeader("Active orders")
-                val a = d.activeByStatus
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    StatTile("New, waiting for you", (a["PENDING_STORE_CONFIRMATION"] ?: 0).toString(), StatusPalette.pending, Modifier.weight(1f), onOpenOrders)
-                    StatTile("Preparing", (a["PREPARING"] ?: 0).toString(), StatusPalette.preparing, Modifier.weight(1f), onOpenOrders)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    StatTile("Ready for pickup", (a["READY_FOR_PICKUP"] ?: 0).toString(), StatusPalette.ready, Modifier.weight(1f), onOpenOrders)
-                    StatTile("With rider", ((a["RIDER_ASSIGNED"] ?: 0) + (a["ON_THE_WAY"] ?: 0)).toString(), StatusPalette.assigned, Modifier.weight(1f), onOpenOrders)
+                // Highlighted "Needs your confirmation" dark hero card
+                val firstPending = home.pending.firstOrNull()
+                if (firstPending != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = StoreColors.HeroDark,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "NEEDS YOUR CONFIRMATION",
+                                    color = StoreColors.HeroMuted,
+                                    fontSize = 10.sp,
+                                    lineHeight = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.15.sp,
+                                )
+                                StorePill(
+                                    text = "${home.pending.size} New",
+                                    containerColor = StoreColors.BrandTint,
+                                    contentColor = StoreColors.BrandOnTint,
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Text(
+                                        text = firstPending.orderNumber,
+                                        color = Color.White,
+                                        fontSize = 20.sp,
+                                        lineHeight = 25.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    val itemsLabel = if (firstPending.itemCount == 1) "1 item" else "${firstPending.itemCount} items"
+                                    Text(
+                                        text = "${firstPending.customerName} · $itemsLabel",
+                                        color = StoreColors.HeroMuted,
+                                        fontSize = 13.sp,
+                                        lineHeight = 17.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Text(
+                                        text = formatPeso(firstPending.totalCentavos),
+                                        color = Color.White,
+                                        fontSize = 19.sp,
+                                        lineHeight = 24.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = formatRelative(firstPending.createdAt),
+                                        color = StoreColors.HeroMuted,
+                                        fontSize = 12.sp,
+                                        lineHeight = 15.sp,
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .clickable { onOpenOrder(firstPending.id) },
+                                shape = RoundedCornerShape(13.dp),
+                                color = Color.White,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(vertical = 13.dp, horizontal = 14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        tint = StoreColors.Brand,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = "Review order",
+                                        color = StoreColors.HeroDark,
+                                        fontSize = 14.sp,
+                                        lineHeight = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
-                if (home.pending.isNotEmpty()) {
-                    SectionHeader("Needs your confirmation")
-                    home.pending.take(5).forEach { OrderSummaryCard(it, OrderViewer.STORE, onClick = { onOpenOrder(it.id) }) }
-                }
-
-                SectionHeader("Today")
-                SectionCard {
-                    Row {
-                        Column(Modifier.weight(1f)) {
-                            Text(formatPeso(d.today.netSalesCentavos), style = MaterialTheme.typography.headlineSmall)
-                            Text(
-                                "Net payout (${formatPeso(d.today.deliveredSalesCentavos)} gross − ${formatPeso(d.today.commissionCentavos)} commission)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // Active orders 4-column segmented strip
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StoreSectionTitle("Active orders")
+                    StoreCard(padding = 8.dp) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            DashboardOrderCounter(
+                                count = newCount,
+                                label = "New",
+                                highlighted = newCount > 0,
+                                modifier = Modifier.weight(1f),
+                                onClick = onOpenOrders,
+                            )
+                            DashboardOrderCounter(
+                                count = preparingCount,
+                                label = "Preparing",
+                                highlighted = false,
+                                modifier = Modifier.weight(1f),
+                                onClick = onOpenOrders,
+                            )
+                            DashboardOrderCounter(
+                                count = readyCount,
+                                label = "Ready",
+                                highlighted = false,
+                                modifier = Modifier.weight(1f),
+                                onClick = onOpenOrders,
+                            )
+                            DashboardOrderCounter(
+                                count = riderCount,
+                                label = "With rider",
+                                highlighted = false,
+                                modifier = Modifier.weight(1f),
+                                onClick = onOpenOrders,
                             )
                         }
-                        Column(Modifier.weight(0.55f), horizontalAlignment = Alignment.End) {
-                            Text("${d.today.deliveredCount} delivered", style = MaterialTheme.typography.bodyLarge)
-                            Text("${d.today.declinedCount} declined", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
                     }
                 }
 
-                home.sales?.let { s ->
-                    SectionHeader("Sales & payouts")
-                    SectionCard {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Last 7 days", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(formatPeso(s.week.netPayoutCentavos), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                // Sales & payouts section
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StoreSectionTitle("Sales & payouts")
+
+                    StoreCard(padding = 16.dp) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f).padding(end = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
                                 Text(
-                                    "${s.week.orderCount} orders · ${formatPeso(s.week.grossCentavos)} gross",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = "TODAY · NET PAYOUT",
+                                    color = StoreColors.InkSecondary,
+                                    fontSize = 10.sp,
+                                    lineHeight = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.0.sp,
+                                )
+                                Text(
+                                    text = formatPeso(d.today.netSalesCentavos),
+                                    color = StoreColors.InkPrimary,
+                                    fontSize = 26.sp,
+                                    lineHeight = 32.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.6).sp,
+                                )
+                                Text(
+                                    text = "${formatPeso(d.today.deliveredSalesCentavos)} gross − ${formatPeso(d.today.commissionCentavos)} commission",
+                                    color = StoreColors.InkSecondary,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 15.sp,
                                 )
                             }
-                            Column(Modifier.weight(1f)) {
-                                Text("All time", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(formatPeso(s.allTime.netPayoutCentavos), style = MaterialTheme.typography.titleLarge)
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
                                 Text(
-                                    "${s.allTime.orderCount} orders · ${formatPeso(s.allTime.commissionCentavos)} comm.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = "${d.today.deliveredCount} delivered",
+                                    color = StoreColors.InkPrimary,
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "${d.today.declinedCount} declined",
+                                    color = StoreColors.InkSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                )
+                            }
+                        }
+                    }
+
+                    home.sales?.let { s ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            StoreCard(modifier = Modifier.weight(1f), padding = 14.dp, contentSpacing = 3.dp) {
+                                Text(
+                                    text = "LAST 7 DAYS",
+                                    color = StoreColors.InkSecondary,
+                                    fontSize = 10.sp,
+                                    lineHeight = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.9.sp,
+                                )
+                                Text(
+                                    text = formatPeso(s.week.netPayoutCentavos),
+                                    color = StoreColors.Brand,
+                                    fontSize = 20.sp,
+                                    lineHeight = 25.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.4).sp,
+                                )
+                                Text(
+                                    text = "${s.week.orderCount} ${if (s.week.orderCount == 1) "order" else "orders"} · ${formatPeso(s.week.grossCentavos)} gross",
+                                    color = StoreColors.InkSecondary,
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                )
+                            }
+                            StoreCard(modifier = Modifier.weight(1f), padding = 14.dp, contentSpacing = 3.dp) {
+                                Text(
+                                    text = "ALL TIME",
+                                    color = StoreColors.InkSecondary,
+                                    fontSize = 10.sp,
+                                    lineHeight = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.9.sp,
+                                )
+                                Text(
+                                    text = formatPeso(s.allTime.netPayoutCentavos),
+                                    color = StoreColors.InkPrimary,
+                                    fontSize = 20.sp,
+                                    lineHeight = 25.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.4).sp,
+                                )
+                                Text(
+                                    text = "${s.allTime.orderCount} ${if (s.allTime.orderCount == 1) "order" else "orders"} · ${formatPeso(s.allTime.commissionCentavos)} comm.",
+                                    color = StoreColors.InkSecondary,
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
                                 )
                             }
                         }
                     }
                 }
-                Spacer(Modifier.height(Spacing.xl))
             }
         }
+    }
+}
+
+@Composable
+private fun DashboardOrderCounter(
+    count: Int,
+    label: String,
+    highlighted: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (highlighted) StoreColors.BrandTint else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = count.toString(),
+            color = if (highlighted) StoreColors.BrandOnTint else StoreColors.InkPrimary,
+            fontSize = 21.sp,
+            lineHeight = 26.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = label,
+            color = if (highlighted) StoreColors.BrandOnTint else StoreColors.InkSecondary,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -250,21 +495,68 @@ fun StoreOrdersScreen(onOpenOrder: (String) -> Unit, onNotifications: () -> Unit
     var history by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(StoreFilter.ALL_ACTIVE) }
 
-    KScreen(title = "Orders", onNotifications = onNotifications, message = vm.message, onMessageShown = { vm.message = null }) {
+    KScreen(
+        title = "Orders",
+        header = {
+            StoreScreenHeader(
+                eyebrow = "KUHADALA  /  MERCHANT",
+                title = "Orders",
+                onNotifications = onNotifications,
+            )
+        },
+        containerColor = StoreColors.CanvasBg,
+        message = vm.message,
+        onMessageShown = { vm.message = null },
+    ) {
         AsyncContent(vm.state, onRetry = vm::load, onRefresh = vm::refresh) { orders ->
             val active = orders.filter { OrderStatus.from(it.status)?.isFinal == false }.sortedBy { it.createdAt }
             val past = orders.filter { OrderStatus.from(it.status)?.isFinal != false }
             val shown = if (history) past else active.filter { it.status in filter.statuses }
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            val sectionTitle = when {
+                history -> "Order history"
+                filter == StoreFilter.NEW || (filter == StoreFilter.ALL_ACTIVE && shown.all { it.status == "PENDING_STORE_CONFIRMATION" } && shown.isNotEmpty()) ->
+                    "Needs confirmation"
+                else -> "Active orders"
+            }
+
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 item {
-                    PillTabs(listOf("Active (${active.size})", "History"), selected = if (history) 1 else 0, onSelect = { history = it == 1 })
+                    PillTabs(
+                        listOf("Active (${active.size})", "History"),
+                        selected = if (history) 1 else 0,
+                        onSelect = { history = it == 1 },
+                    )
                 }
                 if (!history) {
                     item {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(StoreFilter.entries.toList()) { f ->
                                 val count = active.count { it.status in f.statuses }
-                                FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text("${f.label} ($count)") })
+                                val selected = filter == f
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { filter = f },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) StoreColors.BrandTint else StoreColors.CardBg,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) StoreColors.Brand.copy(alpha = 0.35f) else StoreColors.Border,
+                                    ),
+                                ) {
+                                    Text(
+                                        text = "${f.label} ($count)",
+                                        color = if (selected) StoreColors.BrandOnTint else StoreColors.InkSecondary,
+                                        fontSize = 12.sp,
+                                        lineHeight = 16.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -277,8 +569,154 @@ fun StoreOrdersScreen(onOpenOrder: (String) -> Unit, onNotifications: () -> Unit
                             if (history) "Delivered and declined orders will appear here." else "New orders appear here automatically. Keep your store open to receive them.",
                         )
                     }
+                } else {
+                    item { StoreSectionTitle(sectionTitle) }
+                    items(shown, key = { it.id }) { order ->
+                        StoreOrderActionCard(order = order, onClick = { onOpenOrder(order.id) })
+                    }
+                    if (!history && shown.any { it.status == "PENDING_STORE_CONFIRMATION" }) {
+                        item {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                color = StoreColors.BrandTint.copy(alpha = 0.65f),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Info,
+                                        contentDescription = null,
+                                        tint = StoreColors.BrandOnTint,
+                                        modifier = Modifier.padding(top = 1.dp).size(18.dp),
+                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "New orders stay here until reviewed.",
+                                            color = StoreColors.InkPrimary,
+                                            fontSize = 13.sp,
+                                            lineHeight = 17.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Text(
+                                            text = "Open an order to check the details before confirming.",
+                                            color = StoreColors.InkSecondary,
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-                items(shown, key = { it.id }) { OrderSummaryCard(it, OrderViewer.STORE, onClick = { onOpenOrder(it.id) }) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StoreOrderActionCard(
+    order: OrderSummaryDto,
+    onClick: () -> Unit,
+) {
+    val status = OrderStatus.from(order.status)
+    val isPending = order.status == "PENDING_STORE_CONFIRMATION"
+    val statusColors = when (order.status) {
+        "PENDING_STORE_CONFIRMATION" -> StoreColors.BrandTint to StoreColors.BrandOnTint
+        "PREPARING" -> StatusPalette.preparing.container to StatusPalette.preparing.content
+        "READY_FOR_PICKUP" -> StatusPalette.ready.container to StatusPalette.ready.content
+        "RIDER_ASSIGNED", "ON_THE_WAY" -> StatusPalette.assigned.container to StatusPalette.assigned.content
+        "DELIVERED" -> StoreColors.OpenBg to StoreColors.OpenInk
+        else -> StatusPalette.declined.container to StatusPalette.declined.content
+    }
+    val itemsLabel = if (order.itemCount == 1) "1 item" else "${order.itemCount} items"
+
+    StoreCard(padding = 16.dp, contentSpacing = 12.dp, onClick = onClick) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f).padding(end = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = order.orderNumber,
+                    color = StoreColors.InkPrimary,
+                    fontSize = 18.sp,
+                    lineHeight = 23.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "${order.customerName} · $itemsLabel",
+                    color = StoreColors.InkSecondary,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = formatPeso(order.totalCentavos),
+                color = StoreColors.InkPrimary,
+                fontSize = 18.sp,
+                lineHeight = 23.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            StorePill(
+                text = status?.label ?: order.status,
+                containerColor = statusColors.first,
+                contentColor = statusColors.second,
+                icon = if (isPending) Icons.Outlined.Schedule else null,
+            )
+            Text(
+                text = formatRelative(order.createdAt),
+                color = StoreColors.InkSecondary,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+            )
+        }
+
+        if (isPending || status?.isFinal == false) {
+            HorizontalDivider(color = StoreColors.Border, thickness = 1.dp)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(13.dp))
+                    .clickable(onClick = onClick),
+                shape = RoundedCornerShape(13.dp),
+                color = StoreColors.Brand,
+            ) {
+                Row(
+                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = if (isPending) "Review order" else "Open order",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
     }

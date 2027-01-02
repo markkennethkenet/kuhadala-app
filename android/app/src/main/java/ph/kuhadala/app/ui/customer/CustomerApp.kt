@@ -57,7 +57,13 @@ fun CustomerApp(openNotifications: Boolean, onNotificationsOpened: () -> Unit) {
             StoreDetailScreen(
                 storeId = entry.toRoute<StoreDetailRoute>().storeId,
                 onBack = { nav.popBackStack() },
-                onViewCart = { nav.navigate(CartRoute) { launchSingleTop = true } },
+                onViewCart = {
+                    nav.navigate(CartRoute) {
+                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
             )
         }
         composable<CartRoute> {
@@ -83,7 +89,13 @@ fun CustomerApp(openNotifications: Boolean, onNotificationsOpened: () -> Unit) {
             CustomerOrderDetailScreen(
                 orderId = entry.toRoute<CustomerOrderRoute>().orderId,
                 onBack = { nav.popBackStack() },
-                onOpenCart = { nav.navigate(CartRoute) { launchSingleTop = true } },
+                onOpenCart = {
+                    nav.navigate(CartRoute) {
+                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
             )
         }
         composable<AccountRoute> {

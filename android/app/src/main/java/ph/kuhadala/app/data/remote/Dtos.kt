@@ -88,6 +88,7 @@ data class GcashConfigDto(
     val mode: String = "DIRECT",
     val accountName: String? = null,
     val mobileNumber: String? = null,
+    val qrUrl: String? = null,
 )
 
 @Serializable

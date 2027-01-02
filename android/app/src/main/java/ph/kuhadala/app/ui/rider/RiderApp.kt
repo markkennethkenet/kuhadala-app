@@ -1,5 +1,8 @@
 package ph.kuhadala.app.ui.rider
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,14 +13,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.DirectionsBike
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.automirrored.filled.DirectionsBike
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
@@ -27,19 +35,36 @@ import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.TwoWheeler
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -48,6 +73,7 @@ import kotlinx.coroutines.launch
 import ph.kuhadala.app.core.formatPeso
 import ph.kuhadala.app.core.formatTimestamp
 import ph.kuhadala.app.core.parsePesoToCentavos
+import ph.kuhadala.app.data.remote.AppConfigDto
 import ph.kuhadala.app.data.remote.OrderDetailDto
 import ph.kuhadala.app.data.remote.OrderSummaryDto
 import ph.kuhadala.app.data.remote.PabiliOrderDto
@@ -55,9 +81,11 @@ import ph.kuhadala.app.data.remote.RiderEarningsDto
 import ph.kuhadala.app.data.remote.RiderProfileDto
 import ph.kuhadala.app.data.remote.userMessage
 import ph.kuhadala.app.data.repository.RiderRepository
-import ph.kuhadala.app.ui.account.AccountSection
+import ph.kuhadala.app.data.repository.SessionState
+import ph.kuhadala.app.ui.account.ChangePasswordDialog
 import ph.kuhadala.app.ui.common.LiveRefresh
 import ph.kuhadala.app.ui.common.LoadViewModel
+import ph.kuhadala.app.ui.common.LocalAppContainer
 import ph.kuhadala.app.ui.common.UiState
 import ph.kuhadala.app.ui.common.UserMessage
 import ph.kuhadala.app.ui.common.appViewModel
@@ -262,122 +290,146 @@ fun RiderActiveScreen(onOpen: (String) -> Unit, onNotifications: () -> Unit) {
     val vm = appViewModel { RiderActiveViewModel(it.riderRepository) }
     LiveRefresh(pollMillis = 10_000, onRefresh = vm::refreshSilently)
 
-    KScreen(title = "Deliveries", onNotifications = onNotifications, message = vm.message, onMessageShown = { vm.message = null }) {
+    KScreen(
+        title = "Deliveries",
+        header = { RiderScreenHeader(title = "Deliveries", onNotifications = onNotifications) },
+        containerColor = RiderColors.Canvas,
+        message = vm.message,
+        onMessageShown = { vm.message = null },
+    ) {
         AsyncContent(vm.state, onRetry = vm::load, onRefresh = vm::refresh) { home ->
             val onDuty = home.profile.availability == "AVAILABLE"
             val openOrders = if (onDuty) home.openJobs.filterNot { it.id in vm.skippedIds } else emptyList()
             val openPabilis = if (onDuty) home.openPabili.filterNot { it.id in vm.skippedIds } else emptyList()
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            val totalOpen = openOrders.size + openPabilis.size
+
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 3.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 item {
-                    Surface(
-                        color = if (onDuty) StatusPalette.delivered.container else StatusPalette.neutral.container,
-                        contentColor = if (onDuty) StatusPalette.delivered.content else StatusPalette.neutral.content,
-                        shape = MaterialTheme.shapes.large,
+                    RiderCard(
+                        padding = 14.dp,
+                        containerColor = if (onDuty) RiderColors.DutyGreenBg else RiderColors.OffDutyBg,
+                        borderColor = if (onDuty) RiderColors.DutyGreenBorder else RiderColors.Border,
                     ) {
-                        Row(Modifier.fillMaxWidth().padding(Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(if (onDuty) "On duty" else "Off duty", style = MaterialTheme.typography.titleLarge)
-                                Text(
-                                    if (onDuty) "Open deliveries appear below. Tap Accept to claim." else "Turn on to see and accept open deliveries.",
-                                    style = MaterialTheme.typography.bodyMedium,
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(33.dp)
+                                    .clip(CircleShape)
+                                    .background(if (onDuty) RiderColors.DutyGreenHalo else RiderColors.OffDutyHalo),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(if (onDuty) RiderColors.DutyGreenDot else RiderColors.InkMuted),
                                 )
                             }
-                            Switch(checked = onDuty, onCheckedChange = vm::setAvailable, enabled = !vm.togglingDuty)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = if (onDuty) "On duty" else "Off duty",
+                                    color = if (onDuty) RiderColors.DutyGreenText else RiderColors.Ink,
+                                    fontSize = 15.sp,
+                                    lineHeight = 19.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = if (onDuty) "You can accept open jobs." else "Turn on to accept open jobs.",
+                                    color = if (onDuty) RiderColors.DutyGreenText else RiderColors.InkMuted,
+                                    fontSize = 12.sp,
+                                    lineHeight = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                            RiderDutySwitch(
+                                checked = onDuty,
+                                enabled = !vm.togglingDuty,
+                                onCheckedChange = vm::setAvailable,
+                            )
                         }
                     }
                 }
-                if (openOrders.isNotEmpty() || openPabilis.isNotEmpty()) {
+
+                if (totalOpen > 0) {
                     item {
-                        Text(
-                            "Open jobs (${openOrders.size + openPabilis.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "Open jobs",
+                                color = RiderColors.Ink,
+                                fontSize = 19.sp,
+                                lineHeight = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            RiderPill(text = totalOpen.toString())
+                        }
                     }
                     items(openOrders, key = { "open-${it.id}" }) { job ->
-                        SectionCard {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("${job.orderNumber} · ${job.storeName}", style = MaterialTheme.typography.titleMedium)
-                                    Text(
-                                        "Deliver to ${job.barangay} · ${job.deliveryAddressLine}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Pill(job.paymentMethod, StatusPalette.pending)
-                            }
-                            Spacer(Modifier.height(Spacing.xs))
-                            Text("Order total: ${formatPeso(job.totalCentavos)}", style = MaterialTheme.typography.bodyMedium)
-                            Spacer(Modifier.height(Spacing.sm))
-                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                                SecondaryButton(
-                                    text = "Decline",
-                                    onClick = { vm.skipJob(job.id) },
-                                    modifier = Modifier.weight(0.42f),
-                                )
-                                PrimaryButton(
-                                    text = "Accept delivery",
-                                    onClick = { vm.claimOrder(job.id, onOpen) },
-                                    loading = vm.claimingId == job.id,
-                                    modifier = Modifier.weight(0.58f),
-                                )
-                            }
-                        }
+                        OpenDeliveryJobCard(
+                            job = job,
+                            claiming = vm.claimingId == job.id,
+                            onDecline = { vm.skipJob(job.id) },
+                            onAccept = { vm.claimOrder(job.id, onOpen) },
+                        )
                     }
                     items(openPabilis, key = { "open-pabili-${it.id}" }) { p ->
-                        SectionCard {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("${p.requestNumber} · Pabili", style = MaterialTheme.typography.titleMedium)
-                                    Text(
-                                        "${p.storeName} → ${p.delivery.barangay}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Pill(p.categoryLabel?.takeIf { p.category != "OTHER" } ?: "Pabili", StatusPalette.pending)
-                            }
-                            Spacer(Modifier.height(Spacing.xs))
-                            Text(p.itemsText, style = MaterialTheme.typography.bodyMedium)
-                            p.substitutionPolicyLabel?.let {
-                                Text(
-                                    "If out of stock: $it",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            p.attachmentImageUrl?.let { imgUrl ->
-                                Spacer(Modifier.height(Spacing.xs))
-                                RemoteImage(
-                                    path = imgUrl,
-                                    contentDescription = "Customer prescription or item photo",
-                                    modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)),
-                                ) {}
-                            }
-                            Text(
-                                "Budget: ${formatPeso(p.estimatedBudgetCentavos)} · Fee: ${formatPeso(p.serviceFeeCentavos)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(Spacing.sm))
-                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                                SecondaryButton(
-                                    text = "Decline",
-                                    onClick = { vm.skipJob(p.id) },
-                                    modifier = Modifier.weight(0.42f),
-                                )
-                                PrimaryButton(
-                                    text = "Accept Pabili",
-                                    onClick = { vm.claimPabili(p.id) },
-                                    loading = vm.claimingId == p.id,
-                                    modifier = Modifier.weight(0.58f),
-                                )
-                            }
-                        }
+                        OpenPabiliJobCard(
+                            pabili = p,
+                            claiming = vm.claimingId == p.id,
+                            onDecline = { vm.skipJob(p.id) },
+                            onAccept = { vm.claimPabili(p.id) },
+                        )
                     }
                 }
-                if (home.deliveries.isEmpty() && home.pabili.isEmpty() && openOrders.isEmpty() && openPabilis.isEmpty()) {
+
+                if (home.deliveries.isNotEmpty() || home.pabili.isNotEmpty()) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "Active deliveries",
+                                color = RiderColors.Ink,
+                                fontSize = 19.sp,
+                                lineHeight = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            RiderPill(
+                                text = (home.deliveries.size + home.pabili.size).toString(),
+                                containerColor = RiderColors.DutyGreenBg,
+                                contentColor = RiderColors.DutyGreenText,
+                            )
+                        }
+                    }
+                    items(home.pabili, key = { "pabili-${it.id}" }) { p ->
+                        RiderPabiliCard(
+                            pabili = p,
+                            onStartBuying = { vm.startBuyingPabili(p.id) },
+                            onBought = { centavos, note -> vm.boughtPabili(p.id, centavos, note) },
+                            onDeliver = { vm.deliverPabili(p.id) },
+                            onRelease = { reason -> vm.releasePabili(p.id, reason) },
+                        )
+                    }
+                    items(home.deliveries, key = { it.id }) { DeliveryCard(it, onClick = { onOpen(it.id) }) }
+                }
+
+                if (home.deliveries.isEmpty() && home.pabili.isEmpty() && totalOpen == 0) {
                     item {
                         EmptyState(
                             Icons.Filled.TwoWheeler,
@@ -386,16 +438,380 @@ fun RiderActiveScreen(onOpen: (String) -> Unit, onNotifications: () -> Unit) {
                         )
                     }
                 }
-                items(home.pabili, key = { "pabili-${it.id}" }) { p ->
-                    RiderPabiliCard(
-                        pabili = p,
-                        onStartBuying = { vm.startBuyingPabili(p.id) },
-                        onBought = { centavos, note -> vm.boughtPabili(p.id, centavos, note) },
-                        onDeliver = { vm.deliverPabili(p.id) },
-                        onRelease = { reason -> vm.releasePabili(p.id, reason) },
+            }
+        }
+    }
+}
+
+@Composable
+private fun OpenDeliveryJobCard(
+    job: OrderSummaryDto,
+    claiming: Boolean,
+    onDecline: () -> Unit,
+    onAccept: () -> Unit,
+) {
+    val isGcash = job.paymentMethod.equals("GCASH", ignoreCase = true)
+    RiderCard(padding = 16.dp, contentSpacing = 15.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "ORDER ${job.orderNumber}",
+                    color = RiderColors.InkMuted,
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp,
+                    maxLines = 1,
+                )
+                Text(
+                    text = job.storeName,
+                    color = RiderColors.Ink,
+                    fontSize = 23.sp,
+                    lineHeight = 29.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            RiderPill(
+                text = if (isGcash) "GCash" else "Cash on delivery",
+                containerColor = if (isGcash) RiderColors.DutyGreenBg else RiderColors.BrandTint,
+                contentColor = if (isGcash) RiderColors.DutyGreenText else RiderColors.BrandAccent,
+            )
+        }
+
+        HorizontalDivider(color = RiderColors.Border, thickness = 1.dp)
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                RiderIconBadge(icon = Icons.Outlined.ShoppingBag)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "PICK UP",
+                        color = RiderColors.InkMuted,
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.1.sp,
+                    )
+                    Text(
+                        text = job.storeName,
+                        color = RiderColors.Ink,
+                        fontSize = 15.sp,
+                        lineHeight = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
-                items(home.deliveries, key = { it.id }) { DeliveryCard(it, onClick = { onOpen(it.id) }) }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                RiderIconBadge(icon = Icons.Outlined.LocationOn)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "DROP OFF",
+                        color = RiderColors.InkMuted,
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.1.sp,
+                    )
+                    Text(
+                        text = job.barangay,
+                        color = RiderColors.Ink,
+                        fontSize = 15.sp,
+                        lineHeight = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (job.deliveryAddressLine.isNotBlank()) {
+                        Text(
+                            text = job.deliveryAddressLine,
+                            color = RiderColors.InkMuted,
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            fontWeight = FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+        }
+
+        HorizontalDivider(color = RiderColors.Border, thickness = 1.dp)
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = if (isGcash) "Prepaid via GCash" else "Cash to collect",
+                    color = RiderColors.Ink,
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Order total",
+                    color = RiderColors.InkMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Normal,
+                )
+            }
+            Text(
+                text = formatPeso(job.totalCentavos),
+                color = RiderColors.Ink,
+                fontSize = 25.sp,
+                lineHeight = 32.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.9).sp,
+                maxLines = 1,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                modifier = Modifier
+                    .width(98.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .clickable(enabled = !claiming, onClick = onDecline),
+                shape = RoundedCornerShape(13.dp),
+                color = RiderColors.Card,
+                border = BorderStroke(1.dp, RiderColors.Border),
+            ) {
+                Box(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 13.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Decline",
+                        color = RiderColors.BrandAccent,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(13.dp))
+                    .clickable(enabled = !claiming, onClick = onAccept),
+                shape = RoundedCornerShape(13.dp),
+                color = RiderColors.BrandButton,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 13.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (claiming) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                    Text(
+                        text = "Accept delivery",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OpenPabiliJobCard(
+    pabili: PabiliOrderDto,
+    claiming: Boolean,
+    onDecline: () -> Unit,
+    onAccept: () -> Unit,
+) {
+    RiderCard(padding = 16.dp, contentSpacing = 13.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "PABILI ${pabili.requestNumber}",
+                    color = RiderColors.InkMuted,
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp,
+                )
+                Text(
+                    text = pabili.storeName,
+                    color = RiderColors.Ink,
+                    fontSize = 20.sp,
+                    lineHeight = 25.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            RiderPill(text = pabili.categoryLabel?.takeIf { pabili.category != "OTHER" } ?: "KuhaRun")
+        }
+
+        HorizontalDivider(color = RiderColors.Border, thickness = 1.dp)
+
+        Text(
+            text = pabili.itemsText,
+            color = RiderColors.Ink,
+            fontSize = 14.sp,
+            lineHeight = 19.sp,
+        )
+        pabili.substitutionPolicyLabel?.let {
+            Text(
+                text = "If out of stock: $it",
+                color = RiderColors.InkMuted,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+            )
+        }
+        pabili.attachmentImageUrl?.let { imgUrl ->
+            RemoteImage(
+                path = imgUrl,
+                contentDescription = "Customer prescription or item photo",
+                modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)),
+            ) {}
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            RiderIconBadge(icon = Icons.Outlined.LocationOn)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "DROP OFF",
+                    color = RiderColors.InkMuted,
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp,
+                )
+                Text(
+                    text = pabili.delivery.barangay,
+                    color = RiderColors.Ink,
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Budget ${formatPeso(pabili.estimatedBudgetCentavos)} · Fee ${formatPeso(pabili.serviceFeeCentavos)}",
+                    color = RiderColors.InkMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                modifier = Modifier
+                    .width(98.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .clickable(enabled = !claiming, onClick = onDecline),
+                shape = RoundedCornerShape(13.dp),
+                color = RiderColors.Card,
+                border = BorderStroke(1.dp, RiderColors.Border),
+            ) {
+                Box(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 13.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Decline",
+                        color = RiderColors.BrandAccent,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(13.dp))
+                    .clickable(enabled = !claiming, onClick = onAccept),
+                shape = RoundedCornerShape(13.dp),
+                color = RiderColors.BrandButton,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 13.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (claiming) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                    Text(
+                        text = "Accept Pabili",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
     }
@@ -547,30 +963,119 @@ class RiderHistoryViewModel(private val repo: RiderRepository) : LoadViewModel<L
 fun RiderHistoryScreen(onOpen: (String) -> Unit, onNotifications: () -> Unit) {
     val vm = appViewModel { RiderHistoryViewModel(it.riderRepository) }
     LiveRefresh(onRefresh = vm::refreshSilently)
-    KScreen(title = "Delivery history", onNotifications = onNotifications, message = vm.message, onMessageShown = { vm.message = null }) {
+
+    KScreen(
+        title = "Delivery history",
+        header = { RiderScreenHeader(title = "Delivery history", onNotifications = onNotifications) },
+        containerColor = RiderColors.Canvas,
+        message = vm.message,
+        onMessageShown = { vm.message = null },
+    ) {
         AsyncContent(vm.state, onRetry = vm::load, onRefresh = vm::refresh) { list ->
             if (list.isEmpty()) {
-                Box(Modifier.fillMaxSize()) { EmptyState(Icons.Filled.History, "No completed deliveries yet", "Deliveries you complete will be listed here.") }
+                Box(Modifier.fillMaxSize()) {
+                    EmptyState(Icons.Filled.History, "No completed deliveries yet", "Deliveries you complete will be listed here.")
+                }
             } else {
                 val collected = list.filter { it.paymentStatus == "COLLECTED" }.sumOf { it.totalCentavos }
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 3.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
                     item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                            StatTile("Deliveries shown", list.size.toString(), StatusPalette.delivered, Modifier.weight(1f))
-                            StatTile("Cash collected", formatPeso(collected), StatusPalette.assigned, Modifier.weight(1f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            RiderStatCard(
+                                value = list.size.toString(),
+                                label = "Deliveries shown",
+                                modifier = Modifier.weight(1f),
+                            )
+                            RiderStatCard(
+                                value = formatPeso(collected),
+                                label = "Cash collected",
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
-                    items(list, key = { it.id }) { o ->
-                        ListCard(onClick = { onOpen(o.id) }) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(o.orderNumber, style = MaterialTheme.typography.titleSmall)
-                                    Text("${o.storeName} → ${o.barangay}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(formatTimestamp(o.updatedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Money(o.totalCentavos)
-                                    PaymentChip(o.paymentStatus)
+
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "Completed deliveries",
+                                color = RiderColors.Ink,
+                                fontSize = 19.sp,
+                                lineHeight = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            RiderCard(padding = 0.dp) {
+                                list.forEachIndexed { idx, o ->
+                                    if (idx > 0) {
+                                        HorizontalDivider(color = RiderColors.Border, thickness = 1.dp)
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onOpen(o.id) }
+                                            .padding(horizontal = 13.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                    ) {
+                                        RiderIconBadge(
+                                            icon = Icons.Outlined.ShoppingBag,
+                                            size = 32.dp,
+                                            iconSize = 17.dp,
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                                        ) {
+                                            Text(
+                                                text = o.orderNumber,
+                                                color = RiderColors.Ink,
+                                                fontSize = 14.sp,
+                                                lineHeight = 18.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                            )
+                                            Text(
+                                                text = "${o.storeName} → ${o.barangay}",
+                                                color = RiderColors.Ink,
+                                                fontSize = 12.sp,
+                                                lineHeight = 15.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = formatTimestamp(o.updatedAt),
+                                                color = RiderColors.InkMuted,
+                                                fontSize = 11.sp,
+                                                lineHeight = 14.sp,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        Column(
+                                            horizontalAlignment = Alignment.End,
+                                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            Text(
+                                                text = formatPeso(o.totalCentavos),
+                                                color = RiderColors.Ink,
+                                                fontSize = 15.sp,
+                                                lineHeight = 19.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            val (pillLabel, pillBg, pillFg) = when (o.paymentStatus) {
+                                                "COLLECTED" -> Triple("Cash collected", RiderColors.DutyGreenBg, RiderColors.DutyGreenText)
+                                                "PENDING" -> Triple("Cash pending", RiderColors.BrandTint, RiderColors.BrandAccent)
+                                                else -> Triple("Voided", RiderColors.OffDutyBg, RiderColors.InkMuted)
+                                            }
+                                            RiderPill(text = pillLabel, containerColor = pillBg, contentColor = pillFg)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -913,56 +1418,234 @@ fun RiderEarningsScreen(onNotifications: () -> Unit) {
     val vm = appViewModel { RiderEarningsViewModel(it.riderRepository) }
     LiveRefresh(onRefresh = vm::refreshSilently)
 
-    KScreen(title = "Earnings & cash", onNotifications = onNotifications, message = vm.message, onMessageShown = { vm.message = null }) {
+    KScreen(
+        title = "Earnings & cash",
+        header = { RiderScreenHeader(title = "Earnings & cash", onNotifications = onNotifications) },
+        containerColor = RiderColors.Canvas,
+        message = vm.message,
+        onMessageShown = { vm.message = null },
+    ) {
         AsyncContent(vm.state, onRetry = vm::load, onRefresh = vm::refresh) { data ->
             val bal = data.balance.balanceCentavos
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 3.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                        StatTile("Earned today", formatPeso(data.summary.earningsCentavos), StatusPalette.delivered, Modifier.weight(1f))
-                        StatTile("Delivered today", data.summary.deliveredCount.toString(), StatusPalette.assigned, Modifier.weight(1f))
-                    }
-                }
-                item {
-                    SectionCard(title = "Cash remittance balance") {
-                        Text(
-                            formatPeso(kotlin.math.abs(bal)),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = when {
-                                bal > 0 -> StatusPalette.pending.content
-                                bal < 0 -> StatusPalette.delivered.content
-                                else -> MaterialTheme.colorScheme.onSurface
-                            },
-                        )
-                        Text(
-                            when {
-                                bal > 0 -> "Amount to remit to Kuhadala (commission + platform fee from collected COD orders)."
-                                bal < 0 -> "Kuhadala owes you this amount (e.g. failed delivery compensation)."
-                                else -> "All settled — no pending remittance."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(Spacing.sm))
-                        Text("Total remitted: ${formatPeso(data.balance.remittedCentavos)}", style = MaterialTheme.typography.bodySmall)
-                        if (data.balance.compensationCentavos > 0) {
-                            Text("Failed delivery compensation: ${formatPeso(data.balance.compensationCentavos)}", style = MaterialTheme.typography.bodySmall)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(19.dp),
+                        color = RiderColors.EspressoCard,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "TODAY",
+                                    color = RiderColors.EspressoMuted,
+                                    fontSize = 10.sp,
+                                    lineHeight = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.1.sp,
+                                )
+                                RiderIconBadge(
+                                    icon = Icons.Filled.AccountBalanceWallet,
+                                    size = 40.dp,
+                                    iconSize = 21.dp,
+                                    containerColor = RiderColors.EspressoBadge,
+                                    tint = RiderColors.EspressoMuted,
+                                )
+                            }
+                            Text(
+                                text = formatPeso(data.summary.earningsCentavos),
+                                color = Color.White,
+                                fontSize = 44.sp,
+                                lineHeight = 55.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.9).sp,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = "Earned today",
+                                color = RiderColors.EspressoMuted,
+                                fontSize = 14.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            HorizontalDivider(color = RiderColors.EspressoDivider, thickness = 1.dp)
+                            Spacer(Modifier.height(2.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "Delivered today",
+                                    color = RiderColors.EspressoMuted,
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = data.summary.deliveredCount.toString(),
+                                    color = Color.White,
+                                    fontSize = 18.sp,
+                                    lineHeight = 23.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
                     }
                 }
+
+                item {
+                    RiderCard(padding = 16.dp, contentSpacing = 9.dp) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            RiderIconBadge(icon = Icons.Outlined.Payments)
+                            Text(
+                                text = "Cash remittance balance",
+                                color = RiderColors.Ink,
+                                fontSize = 17.sp,
+                                lineHeight = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = formatPeso(kotlin.math.abs(bal)),
+                                color = when {
+                                    bal > 0 -> RiderColors.BrandAccent
+                                    bal < 0 -> RiderColors.DutyGreenText
+                                    else -> RiderColors.Ink
+                                },
+                                fontSize = 34.sp,
+                                lineHeight = 43.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.9).sp,
+                            )
+                            val (statusText, statusBg, statusFg) = when {
+                                bal > 0 -> Triple("To remit", RiderColors.BrandTint, RiderColors.BrandAccent)
+                                bal < 0 -> Triple("Owed to you", RiderColors.DutyGreenBg, RiderColors.DutyGreenText)
+                                else -> Triple("Settled", RiderColors.DutyGreenBg, RiderColors.DutyGreenText)
+                            }
+                            RiderPill(text = statusText, containerColor = statusBg, contentColor = statusFg)
+                        }
+
+                        Text(
+                            text = when {
+                                bal > 0 -> "Amount to remit to Kuhadala: commission and platform fee from collected COD orders."
+                                bal < 0 -> "Kuhadala owes you this amount (e.g. failed delivery compensation)."
+                                else -> "All settled — no pending remittance."
+                            },
+                            color = RiderColors.InkMuted,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                        )
+
+                        HorizontalDivider(color = RiderColors.Border, thickness = 1.dp)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "Total remitted",
+                                color = RiderColors.InkMuted,
+                                fontSize = 13.sp,
+                                lineHeight = 17.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = formatPeso(data.balance.remittedCentavos),
+                                color = RiderColors.Ink,
+                                fontSize = 15.sp,
+                                lineHeight = 19.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+
+                        if (data.balance.compensationCentavos > 0) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "Failed delivery compensation",
+                                    color = RiderColors.InkMuted,
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = formatPeso(data.balance.compensationCentavos),
+                                    color = RiderColors.DutyGreenText,
+                                    fontSize = 15.sp,
+                                    lineHeight = 19.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (data.movements.isNotEmpty()) {
                     item {
-                        Text("Recent remittances & payouts", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Recent remittances & payouts",
+                            color = RiderColors.Ink,
+                            fontSize = 19.sp,
+                            lineHeight = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                     items(data.movements, key = { it.id }) { m ->
-                        SectionCard {
+                        RiderCard(padding = 14.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(if (m.kind == "REMITTANCE") "Remittance received" else "Payout from Kuhadala", style = MaterialTheme.typography.titleSmall)
-                                    m.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                                    Text("${formatTimestamp(m.createdAt)} · ${m.recordedByName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = if (m.kind == "REMITTANCE") "Remittance received" else "Payout from Kuhadala",
+                                        color = RiderColors.Ink,
+                                        fontSize = 14.sp,
+                                        lineHeight = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    m.note?.let {
+                                        Text(it, color = RiderColors.InkMuted, fontSize = 12.sp, lineHeight = 16.sp)
+                                    }
+                                    Text(
+                                        text = "${formatTimestamp(m.createdAt)} · ${m.recordedByName}",
+                                        color = RiderColors.InkMuted,
+                                        fontSize = 11.sp,
+                                        lineHeight = 14.sp,
+                                    )
                                 }
-                                Money(m.amountCentavos, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = formatPeso(m.amountCentavos),
+                                    color = RiderColors.Ink,
+                                    fontSize = 15.sp,
+                                    lineHeight = 19.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
                             }
                         }
                     }
@@ -984,27 +1667,343 @@ class RiderProfileViewModel(private val repo: RiderRepository) : LoadViewModel<R
 @Composable
 fun RiderProfileScreen(onNotifications: () -> Unit) {
     val vm = appViewModel { RiderProfileViewModel(it.riderRepository) }
-    KScreen(title = "Profile", onNotifications = onNotifications, message = vm.message, onMessageShown = { vm.message = null }) {
+    val container = LocalAppContainer.current
+    val auth = container.authRepository
+    val authState by auth.state.collectAsStateWithLifecycle()
+    val user = (authState as? SessionState.LoggedIn)?.session?.user
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var confirmLogout by remember { mutableStateOf(false) }
+    var showChangePassword by remember { mutableStateOf(false) }
+    var config by remember { mutableStateOf<AppConfigDto?>(null) }
+
+    LaunchedEffect(Unit) {
+        auth.appConfig().onSuccess { config = it }
+    }
+
+    KScreen(
+        title = "Profile",
+        header = { RiderScreenHeader(title = "Profile", onNotifications = onNotifications) },
+        containerColor = RiderColors.Canvas,
+        message = vm.message,
+        onMessageShown = { vm.message = null },
+    ) {
         AsyncContent(vm.state, onRetry = vm::load, onRefresh = vm::refresh) { p ->
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                SectionCard {
-                    Text(p.fullName, style = MaterialTheme.typography.titleLarge)
-                    InfoRow(Icons.Filled.TwoWheeler, "Vehicle", listOfNotNull(p.vehicleType, p.plateNumber).joinToString(", "))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Available for deliveries", style = MaterialTheme.typography.bodyLarge)
-                            Text(if (p.availability == "AVAILABLE") "On duty" else "Off duty", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val onDuty = p.availability == "AVAILABLE"
+            val vehicleSummary = listOfNotNull(
+                p.vehicleType?.takeIf { it.isNotBlank() },
+                p.plateNumber?.takeIf { it.isNotBlank() },
+            ).joinToString(", ")
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, top = 3.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                RiderCard(padding = 14.dp, contentSpacing = 11.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(11.dp),
+                    ) {
+                        RiderIconBadge(
+                            icon = Icons.Filled.TwoWheeler,
+                            size = 42.dp,
+                            iconSize = 23.dp,
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = p.fullName,
+                                color = RiderColors.Ink,
+                                fontSize = 20.sp,
+                                lineHeight = 25.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (vehicleSummary.isNotBlank()) {
+                                Text(
+                                    text = vehicleSummary,
+                                    color = RiderColors.InkMuted,
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
-                        Switch(checked = p.availability == "AVAILABLE", onCheckedChange = vm::setAvailable, enabled = vm.busyAction == null)
+                    }
+
+                    HorizontalDivider(color = RiderColors.Border, thickness = 1.dp)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "Available for deliveries",
+                                color = if (onDuty) RiderColors.DutyGreenText else RiderColors.Ink,
+                                fontSize = 13.sp,
+                                lineHeight = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = if (onDuty) "On duty" else "Off duty",
+                                color = if (onDuty) RiderColors.DutyGreenText else RiderColors.InkMuted,
+                                fontSize = 12.sp,
+                                lineHeight = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        RiderDutySwitch(
+                            checked = onDuty,
+                            enabled = vm.busyAction == null,
+                            onCheckedChange = vm::setAvailable,
+                        )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    StatTile("Active", p.activeDeliveryCount.toString(), StatusPalette.onTheWay, Modifier.weight(1f))
-                    StatTile("Completed", p.completedDeliveryCount.toString(), StatusPalette.delivered, Modifier.weight(1f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    RiderStatCard(
+                        value = p.activeDeliveryCount.toString(),
+                        label = "Active",
+                        modifier = Modifier.weight(1f),
+                    )
+                    RiderStatCard(
+                        value = p.completedDeliveryCount.toString(),
+                        label = "Completed",
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                AccountSection(onMessage = { vm.message = it })
-                Spacer(Modifier.height(Spacing.xl))
+
+                RiderCard(padding = 14.dp, contentSpacing = 8.dp) {
+                    Text(
+                        text = "Account",
+                        color = RiderColors.Ink,
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    user?.let { u ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        ) {
+                            RiderIconBadge(
+                                icon = Icons.Outlined.Email,
+                                size = 30.dp,
+                                iconSize = 16.dp,
+                                containerColor = RiderColors.NeutralIconBg,
+                                tint = RiderColors.InkMuted,
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    text = "Email",
+                                    color = RiderColors.InkMuted,
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = u.email,
+                                    color = RiderColors.Ink,
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+
+                        u.phone?.takeIf { it.isNotBlank() }?.let { phone ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            ) {
+                                RiderIconBadge(
+                                    icon = Icons.Outlined.Phone,
+                                    size = 30.dp,
+                                    iconSize = 16.dp,
+                                    containerColor = RiderColors.NeutralIconBg,
+                                    tint = RiderColors.InkMuted,
+                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = "Mobile",
+                                        color = RiderColors.InkMuted,
+                                        fontSize = 11.sp,
+                                        lineHeight = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        text = phone,
+                                        color = RiderColors.Ink,
+                                        fontSize = 13.sp,
+                                        lineHeight = 17.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(2.dp))
+
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(13.dp))
+                            .clickable { showChangePassword = true },
+                        shape = RoundedCornerShape(13.dp),
+                        color = RiderColors.Card,
+                        border = BorderStroke(1.dp, RiderColors.Border),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 13.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Lock,
+                                contentDescription = null,
+                                tint = RiderColors.BrandAccent,
+                                modifier = Modifier.size(17.dp),
+                            )
+                            Text(
+                                text = "Change password",
+                                color = RiderColors.BrandAccent,
+                                fontSize = 14.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+
+                val supportPhone = config?.supportPhone?.takeIf { it.isNotBlank() }
+                val supportFb = config?.supportFacebookUrl?.takeIf { it.isNotBlank() }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(19.dp))
+                        .then(
+                            when {
+                                supportPhone != null -> Modifier.clickable {
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$supportPhone"))) }
+                                }
+                                supportFb != null -> Modifier.clickable {
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(supportFb))) }
+                                }
+                                else -> Modifier
+                            },
+                        ),
+                    shape = RoundedCornerShape(19.dp),
+                    color = RiderColors.BrandTint,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(13.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        RiderIconBadge(
+                            icon = Icons.Outlined.HelpOutline,
+                            size = 32.dp,
+                            iconSize = 18.dp,
+                            containerColor = RiderColors.SupportIconBg,
+                            tint = RiderColors.BrandAccent,
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = "Kuhadala support",
+                                color = RiderColors.Ink,
+                                fontSize = 15.sp,
+                                lineHeight = 19.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "Order, cancellation, or account help in Poblacion, Monkayo.",
+                                color = RiderColors.InkMuted,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { confirmLogout = true }
+                        .padding(horizontal = 8.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                        contentDescription = null,
+                        tint = RiderColors.DangerText,
+                        modifier = Modifier.size(17.dp),
+                    )
+                    Text(
+                        text = "Log out",
+                        color = RiderColors.DangerText,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
+    }
+
+    if (confirmLogout) {
+        ConfirmDialog(
+            title = "Log out?",
+            message = "You will stop receiving order notifications on this phone until you log in again.",
+            confirmLabel = "Log out",
+            destructive = true,
+            onConfirm = {
+                confirmLogout = false
+                scope.launch { auth.logout() }
+            },
+            onDismiss = { confirmLogout = false },
+        )
+    }
+
+    if (showChangePassword) {
+        ChangePasswordDialog(
+            onDismiss = { showChangePassword = false },
+            onSubmit = { current, new, setError, setBusy ->
+                scope.launch {
+                    setBusy(true)
+                    auth.changePassword(current, new)
+                        .onSuccess {
+                            showChangePassword = false
+                            vm.message = UserMessage("Password changed")
+                        }
+                        .onFailure { setError(it.userMessage) }
+                    setBusy(false)
+                }
+            },
+        )
     }
 }

@@ -74,6 +74,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
@@ -81,9 +82,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -115,6 +118,7 @@ import ph.kuhadala.app.ui.components.LoadingState
 import ph.kuhadala.app.ui.components.MapPinPickerDialog
 import ph.kuhadala.app.ui.components.Money
 import ph.kuhadala.app.ui.components.ProductImage
+import ph.kuhadala.app.ui.components.RemoteImage
 import ph.kuhadala.app.ui.components.RetryRow
 import ph.kuhadala.app.ui.components.SecondaryButton
 import ph.kuhadala.app.ui.components.SelectField
@@ -1220,11 +1224,82 @@ fun CheckoutScreen(onBack: () -> Unit, onOrderPlaced: (String) -> Unit) {
                                                 }
                                             }
                                         }
+                                        if (!gcash.qrUrl.isNullOrBlank()) {
+                                            var showFullQr by remember { mutableStateOf(false) }
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = Color.White,
+                                                    border = BorderStroke(1.dp, Line),
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .clickable { showFullQr = true },
+                                                ) {
+                                                    RemoteImage(
+                                                        path = gcash.qrUrl,
+                                                        contentDescription = "GCash / QRPh QR code",
+                                                        contentScale = ContentScale.Fit,
+                                                        modifier = Modifier
+                                                            .size(width = 210.dp, height = 270.dp)
+                                                            .padding(6.dp),
+                                                    ) {
+                                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Dahon)
+                                                        }
+                                                    }
+                                                }
+                                                Text(
+                                                    "Tap QR to enlarge · Scan or screenshot to pay via GCash, Maya, or any InstaPay bank.",
+                                                    fontSize = 11.5.sp,
+                                                    color = InkMuted,
+                                                    textAlign = TextAlign.Center,
+                                                )
+                                            }
+                                            if (showFullQr) {
+                                                Dialog(onDismissRequest = { showFullQr = false }) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(20.dp),
+                                                        color = Color.White,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                    ) {
+                                                        Column(
+                                                            Modifier.padding(16.dp),
+                                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                                        ) {
+                                                            Text(
+                                                                "Scan or screenshot QR to pay",
+                                                                fontSize = 15.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = Ink,
+                                                            )
+                                                            RemoteImage(
+                                                                path = gcash.qrUrl,
+                                                                contentDescription = "Full-size GCash / QRPh QR code",
+                                                                contentScale = ContentScale.Fit,
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .height(420.dp),
+                                                            ) {
+                                                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                                    CircularProgressIndicator(color = Dahon)
+                                                                }
+                                                            }
+                                                            SecondaryButton("Close", onClick = { showFullQr = false })
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
                                         KTextField(
                                             vm.gcashRef,
                                             { vm.gcashRef = it.take(80) },
                                             "GCash reference number *",
-                                            supportingText = "Enter the reference number from your GCash receipt",
+                                            supportingText = "Enter the reference number from your GCash / InstaPay receipt",
                                             error = vm.fieldErrors["gcashReferenceNumber"],
                                         )
                                     }
